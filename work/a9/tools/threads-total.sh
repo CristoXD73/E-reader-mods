@@ -1,0 +1,1 @@
+a=$(pidof com.audible.application); for t in /proc/$a/task/*; do l=$(cat $t/stat 2>/dev/null) || continue; r=${l##*) }; set -- $r; echo "$(cat $t/comm | tr ' ' '_') ${12} ${13} ${17}"; done | awk '{u[$1]+=$2;k[$1]+=$3;n[$1]++;p[$1]=$4} END{for(i in u) printf "%6.1f s user %6.1f s kernel  x%d nice %d  %s\n",u[i]/100,k[i]/100,n[i],p[i],i}' | sort -k1 -rn | head -${1:-24}

@@ -1,0 +1,3 @@
+# rec.sh : every second: uptime, processor busy (user/system), waiting for storage, idle (in % of both processors), MB read so far, MB free; until /tmp/rec.stop exists
+rm -f /tmp/rec.stop; p=$(head -1 /proc/stat); while [ ! -f /tmp/rec.stop ]; do sleep 1; q=$(head -1 /proc/stat)
+echo "$(cut -d' ' -f1 /proc/uptime) $p $q $(awk '$3=="vda"{print int($6/2048),int($10/2048)}' /proc/diskstats) $(awk '/MemAvail/{print int($2/1024)}' /proc/meminfo)" | awk '{u=$14-$3+$15-$4;s=$16-$5+$19-$8+$20-$9;i=$17-$6;w=$18-$7;t=u+s+i+w; if(t<1)t=1; printf "%s user %d sys %d iowait %d idle %d  read %d MB wrote %d MB avail %d\n",$1,u*100/t,s*100/t,w*100/t,i*100/t,$(NF-2),$(NF-1),$NF}'; p=$q; done

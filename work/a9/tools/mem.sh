@@ -1,0 +1,3 @@
+# memory per program: private+share of shared (PSS), and what is in compressed swap
+for p in /proc/[0-9]*; do [ -r $p/smaps ] || continue; n=$(tr '\0' ' ' < $p/cmdline 2>/dev/null | cut -c1-44); [ -n "$n" ] || continue; awk -v n="$n" '/^Pss:/{p+=$2} /^Swap:/{s+=$2} /^Private_Dirty:/{d+=$2} END{if(p+s>1500) printf "%6.1f MB in memory (%5.1f own) %6.1f MB swapped  %s\n",p/1024,d/1024,s/1024,n}' $p/smaps; done | sort -rn | head -${1:-22}
+cat /sys/block/zram0/mm_stat; grep -E "^(MemFree|MemAvail|Cached|Mapped|Shmem|Slab|SUnrecl|AnonPages|SwapTotal|SwapFree|KernelStack|PageTables)" /proc/meminfo | tr -s ' ' | tr '\n' ';'

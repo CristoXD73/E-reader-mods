@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+# simkey KEY [SECONDS] : hold a button of the simulated Kobo (power, home, ...) for SECONDS (default 0.1). Works even when its command line is stuck.
+import sys,importlib.util,importlib.machinery,os
+l=importlib.machinery.SourceFileLoader('kobosim',os.path.join(os.path.dirname(os.path.abspath(__file__)),'kobosim')); s=importlib.util.spec_from_loader('kobosim',l); k=importlib.util.module_from_spec(s); l.exec_module(k)
+e=lambda d:{"execute":"input-send-event","arguments":{"events":[{"type":"key","data":{"down":d,"key":{"type":"qcode","data":sys.argv[1]}}}]}}
+k.qmp(e(True),float(sys.argv[2]) if len(sys.argv)>2 else 0.1,e(False))

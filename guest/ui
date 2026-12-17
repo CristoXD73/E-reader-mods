@@ -1,0 +1,4 @@
+#!/bin/sh
+. /tmp/sim.env
+LIBC_FATAL_STDERR_=1 /usr/local/Kobo/nickel -platform kobo -skipFontLoad > /tmp/nickel.log 2>&1
+echo "SIM: nickel exited $?" | tee -a /tmp/nickel.log

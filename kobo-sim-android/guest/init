@@ -1,0 +1,20 @@
+#!/bin/sh
+# First program in the virtual Kobo: load drivers, find the disk, start the system.
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc none /proc; mount -t sysfs none /sys; mount -t devtmpfs none /dev
+exec 0</dev/null 1>/dev/null 2>&1; dmesg -n 4
+for m in $(cat /mods/order); do insmod /mods/$m.ko 2>/insmod.err || { echo "SIM: could not load $m: $(cat /insmod.err)" > /dev/kmsg; dmesg | tail -5 > /insmod.err; }; done
+# serial ports by name: "sh" is the command line, "log" goes to a file on the Mac
+i=0; while [ $i -lt 10 ] && ! grep -qs log /sys/class/virtio-ports/*/name; do sleep 1; i=$((i+1)); done
+for p in /sys/class/virtio-ports/*; do ln -sf /dev/${p##*/} /dev/sim-$(cat $p/name); done
+exec > /dev/sim-log 2>&1; echo "SIM: $(uname -r -v)"
+i=0; while [ ! -b /dev/vda10 ] && [ $i -lt 10 ]; do sleep 1; i=$((i+1)); done
+mkdir -p /root; mount -t ext4 -o noatime /dev/vda10 /root || { echo "SIM: no system disk"; exec sh; }
+if grep -q sim.install /proc/cmdline; then
+  echo "SIM: installing firmware"; zcat /dev/vdb 2>/dev/null | tar x -C /root
+  ls /root/usr/local/Kobo/nickel && echo "SIM: install ok"
+fi
+mkdir -p /root/sim /root/proc /root/sys /root/dev /root/tmp /root/mnt/onboard; cp /guest/* /root/sim/; chmod 755 /root/sim/*
+if grep -q sim.install /proc/cmdline; then /root/sim/setup /root; sync; umount /root; echo "SIM: install finished"; echo o > /proc/sysrq-trigger; sleep 5; fi
+umount /proc /sys; mount --move /dev /root/dev
+exec switch_root /root /sim/start </root/dev/null

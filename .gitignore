@@ -1,0 +1,89 @@
+# Only your own code, scripts and notes go to GitHub. Everything is left out unless a rule below lets it in.
+*
+!*/
+!.gitignore
+!*.c
+!*.h
+!*.S
+!*.s
+!*.ld
+!*.dts
+!*.py
+!*.sh
+!*.swift
+!*.md
+!*.txt
+!*.conf
+!*.xml
+!*.json
+!*.plist
+!*.rc
+# scripts without an ending (bin/ and the simulator's own files)
+!/bin/a9
+!/bin/act
+!/bin/android-keyboard
+!/bin/bootwatch
+!/bin/coldtest
+!/bin/kobo
+!/bin/kobosim
+!/bin/launchbench
+!/bin/launchprof
+!/bin/make-kobo-package
+!/bin/membench
+!/bin/menustart
+!/bin/open-audible
+!/bin/open-time
+!/bin/prepare-audible
+!/bin/prof
+!/bin/restart-android
+!/bin/simkey
+!/bin/touchtest
+!/bin/type
+!/guest/hwconfig
+!/guest/init
+!/guest/links
+!/guest/setup
+!/guest/sleeper
+!/guest/start
+!/guest/ui
+!/kobo-sim-android/bin/kobosim
+!/kobo-sim-android/guest/hwconfig
+!/kobo-sim-android/guest/init
+!/kobo-sim-android/guest/setup
+!/kobo-sim-android/guest/sleeper
+!/kobo-sim-android/guest/start
+!/kobo-sim-android/guest/ui
+!/work/a9/nap/bin/k
+!/work/a9/nap/bin/kobosim
+!/work/a9/nap/bin/zc
+
+# NEVER, whatever the rules above say:
+# disk images (one is signed in to Audible), downloads, other companies' software, build output
+/device/*
+!/device/kernel-parts/
+/device/kernel-parts/*.ko
+/apk/
+/build/
+/kobo-sim-android/build/rd/
+# disassembly listings of Android libraries (not your code)
+/work/a9/ks/ks.s
+/work/a9/lib/gui.s
+/work/v/
+/work/ks/
+/work/a9/dl/
+/work/a9/work/
+/cobalt/release/
+/cobalt/kobo
+# backups of the Kobo: they hold its login
+/kobo-backup*/
+Kobo eReader.conf
+*.sqlite
+# personal: pictures, books, the real Kobo's report, logs
+/her-pictures/
+*.png
+*.jpg
+*.epub
+kobo-android-check.txt
+*.log
+.DS_Store
+._*

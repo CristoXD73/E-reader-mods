@@ -1,0 +1,70 @@
+TAP -> VISIBLE: 26.72 s
+YARDSTICK (reader start, same work every time): 3.45 s
+42.43 Memory free: 303 MB
+[   3.61] boot: step 9%: Loading Android's building blocks
+[   4.66] boot: step 13%: Loading pictures and text
+[   5.11] boot: step 15%: Android's heart is beating
+[   5.84] boot: step 18%: Looking through the apps
+[   6.51] boot: step 22%: Starting the windows
+[   7.57] boot: step 27%: Android is ready inside
+[   7.77] boot: step 29%: Starting the home screen
+[   7.77] I/ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0
+[  13.99] boot: setting sys.boot_completed=1
+[  13.99] boot: step 37%: Android has started
+[  16.61] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.MainLauncher} from uid 0
+[  18.01] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.MainLauncher} from uid 0
+[  19.09] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.MainLauncher} from uid 0
+[  19.17] boot: step 42%: Opening Audible
+[  19.95] boot: step 50%: Audible: waking up
+[  20.76] boot: step 56%: Audible: your account
+[  21.06] boot: step 60%: Audible: its settings
+[  21.24] boot: step 62%: Audible: its storage
+[  21.95] boot: step 66%: Audible: your settings
+[  23.31] boot: step 72%: Audible: the player
+[  23.88] boot: step 83%: Audible: book protection
+[  23.88] boot: step 87%: Audible: listening history
+[  24.05] boot: step 90%: Audible: the sound
+[  24.26] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.ftue.FtueExperienceActivity
+0
+34.2 s (kernel 34) [migration/1]
+34.2 s (kernel 34) [migration/0]
+14.8 s (kernel 3) system_server                         
+9.3 s (kernel 2) com.audible.application               
+5.2 s (kernel 3) com.android.systemui                  
+3.5 s (kernel 3) [kswapd0]
+3.4 s (kernel 0) /usr/local/Kobo/nickel -platform kobo 
+2.5 s (kernel 0) /vendor/bin/a9screen 
+2.2 s (kernel 0) zygote                                
+1.3 s (kernel 0) [rcu_preempt]
+0.7 s (kernel 0) /system/bin/audioserver 
+0.6 s (kernel 0) com.android.inputmethod.latin         
+0.6 s (kernel 0) [loop0]
+0.5 s (kernel 0) com.android.settings                  
+0.5 s (kernel 0) /bin/sh /sim/start 
+0.4 s (kernel 0) media.metrics diametrics 
+43.32 user 42 sys 34 iowait 2 idle 19  read 111 MB wrote 1 MB avail 279
+44.50 user 76 sys 23 iowait 0 idle 0  read 119 MB wrote 1 MB avail 270
+45.67 user 53 sys 34 iowait 4 idle 7  read 149 MB wrote 1 MB avail 264
+46.73 user 34 sys 15 iowait 14 idle 35  read 191 MB wrote 1 MB avail 250
+47.80 user 34 sys 22 iowait 6 idle 35  read 228 MB wrote 1 MB avail 254
+48.83 user 54 sys 23 iowait 7 idle 14  read 246 MB wrote 2 MB avail 249
+49.89 user 47 sys 17 iowait 6 idle 27  read 269 MB wrote 3 MB avail 241
+51.32 user 43 sys 52 iowait 0 idle 3  read 302 MB wrote 19 MB avail 216
+52.40 user 45 sys 45 iowait 1 idle 8  read 313 MB wrote 20 MB avail 201
+53.53 user 66 sys 33 iowait 0 idle 0  read 313 MB wrote 20 MB avail 200
+54.82 user 61 sys 37 iowait 0 idle 0  read 314 MB wrote 20 MB avail 200
+55.95 user 62 sys 37 iowait 0 idle 0  read 314 MB wrote 20 MB avail 201
+57.20 user 69 sys 30 iowait 0 idle 0  read 315 MB wrote 22 MB avail 194
+58.49 user 58 sys 41 iowait 0 idle 0  read 315 MB wrote 22 MB avail 195
+59.68 user 63 sys 36 iowait 0 idle 0  read 315 MB wrote 22 MB avail 206
+60.73 user 50 sys 35 iowait 1 idle 12  read 319 MB wrote 22 MB avail 198
+61.87 user 32 sys 33 iowait 0 idle 32  read 326 MB wrote 27 MB avail 175
+62.99 user 40 sys 58 iowait 0 idle 0  read 373 MB wrote 47 MB avail 175
+64.10 user 42 sys 56 iowait 0 idle 1  read 391 MB wrote 59 MB avail 176
+65.17 user 47 sys 48 iowait 0 idle 3  read 401 MB wrote 63 MB avail 166
+66.35 user 63 sys 30 iowait 0 idle 5  read 408 MB wrote 68 MB avail 167
+67.44 user 54 sys 40 iowait 0 idle 4  read 421 MB wrote 81 MB avail 179
+68.63 user 62 sys 34 iowait 0 idle 2  read 425 MB wrote 83 MB avail 160
+70.37 user 58 sys 41 iowait 0 idle 0  read 431 MB wrote 83 MB avail 143
+MemAvailable:     173940 kB
+SwapFree:         705732 kB

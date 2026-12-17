@@ -1,0 +1,10 @@
+#!/bin/sh
+# make-kobo-package : collects everything the real Kobo needs in android/kobo/ (nothing is installed). Without data9.img: that one holds the Audible
+# sign-in and stays inside the simulator until the user says yes.
+cd "$(dirname "$0")/.." || exit 1; B=work/a9/boot; P=android/kobo; A=$P/.adds/android9; mkdir -p $A $P/.adds/nm
+L="a9boot a9screen a9touch android.conf start-android.sh headphones.sh zram.sh kobosound-bt $(awk '$1=="copy"{print $3} $1=="bind"{print $2}' $B/android.conf | grep -v / | sort -u | tr '\n' ' ')"
+for f in $L; do [ -s $B/$f ] && cp $B/$f $A/$f || echo "MISSING $f"; done
+# the system image with two small changes: Ethernet service looks after wlan0; no waiting for a wallpaper at the start
+cp -c work/a9/slim/system9.img $A/system9.img && { printf wlan0 | dd of=$A/system9.img bs=1 seek=$((0x29eec24)) conv=notrunc; printf '\0\0\0\0' | dd of=$A/system9.img bs=1 seek=$((0x4668f00)) conv=notrunc; } 2>/dev/null
+cp $B/audible.nm $P/.adds/nm/audible
+(cd $A && md5 -r $L system9.img > ../../md5.txt); du -sh $P; ls $A | tr '\n' ' '

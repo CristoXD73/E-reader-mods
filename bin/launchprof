@@ -1,0 +1,8 @@
+#!/bin/sh
+# launchprof NAME [--trace] : close Audible, open it again, and time until its first real picture. --trace also records its main thread (build/NAME.trace)
+cd "$(dirname "$0")/.." || exit 1; T=
+[ "$2" = --trace ] && T="--sampling 5000 --start-profiler /data/local/tmp/aud.trace"
+python3 bin/kobosim sh 'echo > /tmp/mark; grep -ac "first picture from .com.audible.application/com.audible.application.MainNav" /tmp/a9boot.log > /tmp/n0'
+bin/a9 "touch /data/local/tmp/aud.trace; chmod 666 /data/local/tmp/aud.trace; am force-stop com.audible.application; sleep 8; am start $T -n com.audible.application/.MainLauncher" | tail -1
+python3 bin/kobosim sh 'i=0; n=$(cat /tmp/n0); while [ $(grep -ac "first picture from .com.audible.application/com.audible.application.MainNav" /tmp/a9boot.log) -le $n ] && [ $i -lt 55 ]; do sleep 1; i=$((i+1)); done; tail -n 4000 /tmp/a9boot.log | grep -aE "START u0.*MainLauncher|Displayed com.aud" | tail -2 | cut -c1-100; echo "first picture seen at $(tail -1 /tmp/a9boot.log | cut -c1-10)]"; a=$(pidof com.audible.application); cut -d" " -f14,15 /proc/$a/task/$a/stat'
+[ -n "$T" ] && { bin/a9 'am profile stop com.audible.application; sleep 9; ls -la /data/local/tmp/aud.trace; cp /data/local/tmp/aud.trace /data/local/tmp/t1'; python3 bin/kobosim sh 'cp /proc/$(pidof zygote)/root/data/local/tmp/t1 /tmp/t1; gzip -f /tmp/t1'; python3 bin/kobosim pull /tmp/t1.gz build/$1.trace.gz >/dev/null && gunzip -f build/$1.trace.gz; python3 work/a9/tools/trace.py build/$1.trace 45 > build/$1.txt; }

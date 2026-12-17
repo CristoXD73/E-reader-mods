@@ -1,0 +1,25 @@
+#!/bin/sh
+# Once, at install: answers for hardware questions the real board would answer.
+R=$1
+[ -e $R/bin/ntx_hwconfig.real ] || mv $R/bin/ntx_hwconfig $R/bin/ntx_hwconfig.real
+cp $R/sim/hwconfig $R/bin/ntx_hwconfig; chmod 755 $R/bin/ntx_hwconfig
+[ -s $R/etc/passwd ] || echo 'root::0:0:root:/root:/bin/sh' > $R/etc/passwd
+[ -s $R/etc/group ] || echo 'root:x:0:' > $R/etc/group
+# Short-name library links that a real device already has before any update.
+while read -r link target; do [ -e $R$link ] || { rm -f $R$link; ln -s $target $R$link; }; done < $R/sim/links
+# The firmware ships OpenSSL 1.0.1 under its old file name.
+[ -e $R/usr/lib/libcrypto.so ] || ln -s libcrypto.so.0.9.8 $R/usr/lib/libcrypto.so
+# Message bus settings that are on a real device but not in the update.
+for t in system session; do cat > $R/etc/dbus-1/$t.conf <<X
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>$t</type>
+  <listen>unix:$([ $t = system ] && echo path=/var/run/dbus/system_bus_socket || echo tmpdir=/tmp)</listen>
+  <auth>EXTERNAL</auth>
+  $([ $t = session ] && echo "<standard_session_servicedirs/><servicedir>/usr/share/dbus-1/services</servicedir>" || echo "<includedir>system.d</includedir>")
+  <policy context="default"><allow user="*"/><allow own="*"/><allow send_destination="*"/><allow send_type="method_call"/><allow eavesdrop="true"/></policy>
+</busconfig>
+X
+done
+# Likewise libpng 1.6.2, shipped under its old file name.
+[ -e $R/lib/libpng.so ] || ln -s libpng12.so.0.43.0 $R/lib/libpng.so

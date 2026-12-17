@@ -1,0 +1,11 @@
+#!/bin/sh
+# membench NAME : power-off start with as little memory as the real Kobo, the everyday touches twice, and how much had to be read again. Result: build/mb-NAME.txt
+cd "$(dirname "$0")/.." || exit 1
+(HOG=${HOG:-75} bin/coldtest; bin/touchtest; echo "--- second round"; bin/touchtest) > build/mb-$1.txt 2>&1
+python3 bin/kobosim sh 'grep -E "^(pgmajfault|pswpin|pswpout|workingset_refault|pgscan_direct|allocstall_movable) " /proc/vmstat | tr "\n" " "; awk "\$3==\"vda\"{print \"disk\",int(\$6/2048),\"MB\"}" /proc/diskstats; grep -E "MemAvail|SwapFree" /proc/meminfo | tr -s " " | tr "\n" " "; cat /sys/block/loop0/queue/read_ahead_kb /proc/sys/vm/watermark_scale_factor | tr "\n" " "' >> build/mb-$1.txt
+python3 - "$1" <<'P'
+import re,sys
+t=open(f'build/mb-{sys.argv[1]}.txt').read(); v=[float(x) for x in re.findall(r'first change ([\d.]+)',t)]; n=t.count('nothing changed'); v+= [20.0]*n; w=sorted(v)
+d=re.search(r'SEEN ([\d.]+)',t)
+print(f"{sys.argv[1]}: Audible visible after {d and d[1]} s; touches: middle {w[len(w)//2]:.1f} s, worst {w[-1]:.1f} s, over 3 s: {sum(x>3 for x in v)} of {len(v)}"); print(t.strip().splitlines()[-1])
+P

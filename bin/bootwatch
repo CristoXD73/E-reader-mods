@@ -1,0 +1,21 @@
+#!/bin/sh
+# bootwatch [FILES...] : restart Android (pushing FILES first), wait for Audible's home page, and print how long everything took
+cd "$(dirname "$0")/.." || exit 1
+[ "$1" = --started ] && shift      # (used by coldtest: Android was not running)
+bin/restart-android "$@" 2>&1 | tail -3 | cut -c1-140
+python3 - <<'P'
+import subprocess,time,re
+def sh(c): return subprocess.run(['python3','bin/kobosim','sh',c],capture_output=True,text=True).stdout
+t=time.time(); prev=None
+while time.time()-t<240:
+    o=sh('a=$(pidof com.audible.application); [ -n "$a" ] && cut -d" " -f14,15 /proc/$a/task/$a/stat; grep -acE "Displayed com.audible.application/.MainNav" /tmp/a9boot.log').split()
+    if len(o)==3 and o[2]!='0':
+        c=int(o[0])+int(o[1])
+        if prev is not None and c-prev<40: break          # main thread busy for less than 0.4 s in 5 s: settled
+        prev=c
+    time.sleep(5)
+print('SEEN '+sh('''grep -a -B40 "first picture from .com.audible.application/com.audible.application.MainNav" /tmp/a9boot.log | grep -aE "^\\[" | tail -1 | cut -c2-8''').strip()+' s: Audible really visible')
+print(sh('tail -1 /tmp/a9boot.log | cut -c1-12; a=$(pidof com.audible.application); echo "main thread CPU ticks: $(cut -d" " -f14,15 /proc/$a/task/$a/stat), whole app: $(cut -d" " -f14,15 /proc/$a/stat)"; grep -aE "System now ready|boot_completed=1|Displayed|ANR in|Fatal signal|FATAL EXC|keeps failing|kobocodec: |opened com" /tmp/a9boot.log | cut -c1-130; grep -E "MemAvailable|SwapFree" /proc/meminfo'))
+P
+bin/android-keyboard >/dev/null 2>&1
+python3 bin/kobosim screenshot build/now.png >/dev/null; sips -Z 620 build/now.png --out build/nows.png >/dev/null

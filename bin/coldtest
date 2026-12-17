@@ -1,0 +1,11 @@
+#!/bin/sh
+# coldtest [--bt] : switch the simulated Kobo off and on, then start Android the way the real Kobo would. --bt: sound through Kobo's Bluetooth driver
+# HOG=75 bin/coldtest : also take 75 MB away, so there is as little memory as on the real Kobo
+# into stand-in headphones (work/a9/tools/fakebt, nothing is heard or stored). Ends with the same timings as bootwatch.
+cd "$(dirname "$0")/.." || exit 1; B=work/a9/boot; D=/mnt/onboard/.adds/android9
+python3 bin/kobosim sh '[ -f /tmp/a9boot.pid ] && kill $(cat /tmp/a9boot.pid); for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -f /tmp/a9boot.pid ] || break; sleep 1; done; tail -1 /tmp/a9boot.log' | cut -c1-80
+python3 bin/kobosim stop; python3 bin/kobosim start; i=0; while [ $i -lt 25 ]; do i=$((i+1)); sleep 1; done
+for f in a9boot a9screen libkobogfx.so android.conf kobo-settings.sh start-android.sh zram.sh a9touch kobosound kobosound-bt audio.primary.default.so; do python3 bin/kobosim push $B/$f $D/$f >/dev/null || exit 1; done
+[ "$1" = --bt ] && python3 bin/kobosim push work/a9/tools/fakebt /tmp/fakebt >/dev/null && python3 bin/kobosim sh 'chmod 755 /tmp/fakebt; /tmp/fakebt > /tmp/fakebt.log 2>&1 & sleep 1'
+[ -n "$HOG" ] && python3 bin/kobosim push work/a9/tools/hog /tmp/hog >/dev/null && python3 bin/kobosim sh "chmod 755 /tmp/hog; /tmp/hog $HOG >/tmp/hog.log 2>&1 & sleep 2; cat /tmp/hog.log"
+A9MODE= bin/bootwatch --started

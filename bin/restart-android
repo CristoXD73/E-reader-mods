@@ -1,0 +1,8 @@
+#!/bin/bash
+# restart-android [FILE...] : stop Android in the simulator, copy in the named files from work/a9/boot, start it again
+# (in the simulator the reader is only paused; A9MODE= closes it, as on the real Kobo) and wait until it has finished starting (at most 4 minutes).
+cd "$(dirname "$0")/.."; B=work/a9/boot; D=/mnt/onboard/.adds/android9
+python3 bin/kobosim sh '[ -f /tmp/a9boot.pid ] && kill $(cat /tmp/a9boot.pid); for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -f /tmp/a9boot.pid ] || break; sleep 1; done; tail -1 /tmp/a9boot.log; rm -f /tmp/a9boot.log'
+for f in a9boot android.conf start-android.sh zram.sh "$@"; do python3 bin/kobosim push $B/$f $D/$f >/dev/null || exit 1; done
+python3 bin/kobosim sh "sh $D/start-android.sh ${A9MODE---pause}; sleep 14; grep MemAvail /proc/meminfo"
+for i in 1 2 3 4 5 6 7 8; do python3 bin/kobosim sh 'for i in 1 2 3 4 5 6; do grep -q "boot_completed=1" /tmp/a9boot.log && break; sleep 5; done; grep -E "System now ready|boot_completed=1" /tmp/a9boot.log | cut -c1-80'  > /tmp/ra.$$; grep -q completed /tmp/ra.$$ && break; done; cat /tmp/ra.$$; rm -f /tmp/ra.$$

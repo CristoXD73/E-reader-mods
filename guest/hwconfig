@@ -1,0 +1,6 @@
+#!/bin/sh
+for a in "$@"; do case $a in
+ CPU) echo mt8113t; exit;; PCB) echo E60T02; exit;; CFA) echo ON; exit;; Customer) echo 0x0; exit;;
+ DisplayResolution) echo 1448x1072; exit;; Wifi) echo MT8113T; exit;; Battery) echo 1500mA; exit;;
+esac; done
+echo

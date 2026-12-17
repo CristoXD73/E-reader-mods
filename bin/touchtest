@@ -1,0 +1,5 @@
+#!/bin/sh
+# touchtest : the same everyday touches every time (scroll home twice, library, scroll, home, library), timed. Presses nothing that plays or buys.
+cd "$(dirname "$0")/.." || exit 1
+for a in "swipe 535 1000 535 500" "swipe 535 1000 535 500" "tap 403 1330" "swipe 535 900 535 500" "tap 133 1330" "swipe 535 500 535 1000" "tap 403 1330" "tap 133 1330"; do bin/act $a --max 20; done
+python3 bin/kobosim sh 'a=$(pidof com.audible.application); echo "main $(cut -d" " -f14,15 /proc/$a/task/$a/stat)  app $(cut -d" " -f14,15 /proc/$a/stat)"; grep -acE "ANR in" /tmp/a9boot.log'

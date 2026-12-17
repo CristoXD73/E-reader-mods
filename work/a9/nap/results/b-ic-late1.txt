@@ -1,0 +1,66 @@
+TAP -> VISIBLE: 20.49 s
+YARDSTICK (reader start, same work every time): 3.15 s
+42.93 Memory free: 303 MB
+[   3.60] boot: step 9%: Loading Android's building blocks
+[   4.60] boot: step 13%: Loading pictures and text
+[   5.04] boot: step 15%: Android's heart is beating
+[   5.83] boot: step 18%: Looking through the apps
+[   6.51] boot: step 22%: Starting the windows
+[   7.57] boot: step 27%: Android is ready inside
+[   7.81] boot: step 29%: Starting the home screen
+[   7.81] I/ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0
+[   8.76] boot: setting sys.boot_completed=1
+[   8.76] boot: step 37%: Android has started
+[   9.29] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.MainLauncher} from uid 0
+[  10.37] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.MainLauncher} from uid 0
+[  11.44] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.MainLauncher} from uid 0
+[  12.52] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.MainLauncher} from uid 0
+[  12.63] boot: step 42%: Opening Audible
+[  13.29] boot: step 50%: Audible: waking up
+[  14.04] boot: step 56%: Audible: your account
+[  14.36] boot: step 60%: Audible: its settings
+[  14.45] boot: step 62%: Audible: its storage
+[  15.38] boot: step 66%: Audible: your settings
+[  16.03] boot: step 72%: Audible: the player
+[  17.12] boot: step 83%: Audible: book protection
+[  17.24] boot: step 87%: Audible: listening history
+[  17.34] boot: step 90%: Audible: the sound
+[  17.56] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.ftue.FtueExperienceActivity
+0
+34.2 s (kernel 34) [migration/1]
+34.2 s (kernel 34) [migration/0]
+9.4 s (kernel 2) com.audible.application               
+4.9 s (kernel 1) system_server                         
+3.1 s (kernel 0) /usr/local/Kobo/nickel -platform kobo 
+2.5 s (kernel 2) [kswapd0]
+1.9 s (kernel 0) zygote                                
+1.7 s (kernel 0) /vendor/bin/a9screen 
+0.7 s (kernel 0) [rcu_preempt]
+0.7 s (kernel 0) /system/bin/audioserver 
+0.6 s (kernel 0) com.android.inputmethod.latin         
+0.5 s (kernel 0) [loop0]
+0.5 s (kernel 0) /bin/sh /sim/start 
+0.4 s (kernel 0) com.android.settings                  
+0.4 s (kernel 0) /system/bin/mediaserver 
+0.3 s (kernel 0) media.metrics diametrics 
+43.82 user 38 sys 38 iowait 2 idle 20  read 112 MB wrote 1 MB avail 279
+45.12 user 71 sys 28 iowait 0 idle 0  read 120 MB wrote 1 MB avail 270
+46.27 user 55 sys 30 iowait 4 idle 9  read 150 MB wrote 1 MB avail 264
+47.31 user 37 sys 17 iowait 14 idle 30  read 191 MB wrote 1 MB avail 249
+48.42 user 35 sys 18 iowait 7 idle 39  read 230 MB wrote 1 MB avail 253
+49.50 user 55 sys 12 iowait 8 idle 24  read 253 MB wrote 2 MB avail 247
+50.62 user 50 sys 25 iowait 4 idle 20  read 274 MB wrote 3 MB avail 236
+51.80 user 39 sys 60 iowait 0 idle 0  read 302 MB wrote 19 MB avail 213
+52.86 user 27 sys 27 iowait 0 idle 44  read 304 MB wrote 20 MB avail 214
+53.87 user 4 sys 2 iowait 0 idle 93  read 305 MB wrote 20 MB avail 213
+54.89 user 9 sys 9 iowait 0 idle 79  read 308 MB wrote 21 MB avail 209
+56.24 user 28 sys 39 iowait 1 idle 29  read 338 MB wrote 28 MB avail 170
+57.33 user 39 sys 55 iowait 0 idle 3  read 377 MB wrote 37 MB avail 172
+58.39 user 54 sys 35 iowait 0 idle 9  read 385 MB wrote 42 MB avail 172
+59.58 user 66 sys 29 iowait 0 idle 3  read 387 MB wrote 44 MB avail 164
+60.71 user 61 sys 30 iowait 0 idle 7  read 394 MB wrote 47 MB avail 159
+61.84 user 69 sys 26 iowait 0 idle 3  read 399 MB wrote 57 MB avail 154
+62.94 user 65 sys 33 iowait 0 idle 1  read 401 MB wrote 64 MB avail 159
+64.09 user 59 sys 39 iowait 0 idle 1  read 407 MB wrote 65 MB avail 173
+MemAvailable:     156152 kB
+SwapFree:         480764 kB

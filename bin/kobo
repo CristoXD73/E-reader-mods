@@ -1,0 +1,290 @@
+#!/usr/bin/python3
+"""kobo: drive the real Kobo over its cable, the way kobosim drives the simulator.
+
+On the Kobo: menu > "Dev link" switches the link on (work/a9/dev/a9dev.c). Then connect the cable; there is no need to tap "Connect".
+
+  kobo status                    is the Kobo there, and what it is doing
+  kobo sh 'COMMAND'              run a command on the Kobo as root; its output streams here, its exit code is ours
+  kobo push FILE PATH            copy a file onto the Kobo (PATH may be a folder ending in /)
+  kobo pull PATH [FILE]          copy a file off the Kobo
+  kobo screenshot [FILE]         save the screen as a PNG
+  kobo tap X Y | swipe X1 Y1 X2 Y2 | power      a finger or the power button (screen pixels, 0,0 top left; 1072 x 1448)
+  kobo log [-f] [android|start|dev]             Android's log (default), the start script's log, or the link's own
+  kobo android start|stop|restart|nap|wake|state
+  kobo deploy [FILE...]          put changed files from work/a9/boot onto the Kobo and restart Android (--no-restart: just copy; --check: only say which differ)
+  kobo install                   put the link and its menu button on a Kobo that is plugged in as a USB disk
+  kobo off                       switch the link off on the Kobo
+
+  KOBO_PORT=/dev/cu.usbmodem...  use that port; KOBO_PORT=sim: the simulator (kobosim, its third virtio port, a9dev serve /dev/vport0p3)
+"""
+import errno, fcntl, glob, gzip, hashlib, io, os, select, shlex, signal, socket, struct, sys, termios, time, tty, zlib
+
+HOME = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+BOOT = os.path.join(HOME, "work/a9/boot")
+DEV = os.path.join(HOME, "work/a9/dev/a9dev")
+A9 = "/mnt/onboard/.adds/android9"
+HELLO, EXEC, IN, INEOF, KILL, OUT, ERR, EXIT, FAIL = 1, 2, 3, 4, 5, 6, 7, 8, 9
+CACHE = f"/tmp/kobo-devlink-{os.getuid()}.port"
+
+
+class Gone(Exception):
+    pass
+
+
+class Link:
+    def __init__(self, where):
+        self.where, self.buf = where, b""
+        if where.startswith("unix:"):
+            self.sock = socket.socket(socket.AF_UNIX); self.sock.connect(where[5:]); self.sock.setblocking(False); self.fd = self.sock.fileno()
+        else:
+            self.sock = None; self.fd = os.open(where, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+            tty.setraw(self.fd); a = termios.tcgetattr(self.fd); a[2] |= termios.CLOCAL; termios.tcsetattr(self.fd, termios.TCSANOW, a)
+
+    def close(self):
+        (self.sock.close() if self.sock else os.close(self.fd))
+
+    def send(self, t, p=b""):
+        data = struct.pack("<BBH", 0xA9, t, len(p)) + p
+        while data:
+            select.select([], [self.fd], [], 5)
+            try:
+                n = os.write(self.fd, data); data = data[n:]
+            except BlockingIOError:
+                continue
+            except OSError as e:
+                raise Gone(f"the link broke ({e.strerror})")
+
+    def frames(self, wait):
+        """frames that have arrived within `wait` seconds (fewer if none)"""
+        r, _, _ = select.select([self.fd], [], [], wait)
+        if r:
+            try:
+                chunk = os.read(self.fd, 1 << 16)
+            except BlockingIOError:
+                chunk = b"?"
+            except OSError as e:
+                raise Gone(f"the link broke ({e.strerror})")
+            if not chunk: raise Gone("the Kobo went away (cable out, asleep, or the link was switched off)")
+            if chunk != b"?": self.buf += chunk
+        out = []
+        while len(self.buf) >= 4:
+            if self.buf[0] != 0xA9: self.buf = self.buf[1:]; continue
+            n = self.buf[2] | self.buf[3] << 8
+            if len(self.buf) < 4 + n: break
+            out.append((self.buf[1], self.buf[4:4 + n])); self.buf = self.buf[4 + n:]
+        return out
+
+    def hello(self, wait=2.5):
+        nonce = os.urandom(8); self.send(HELLO, nonce); end = time.time() + wait
+        while time.time() < end:
+            for t, p in self.frames(0.2):
+                if t == HELLO and p.startswith(nonce): return p[8:].decode(errors="replace")
+        return None
+
+    def run(self, cmd, stdin=None, timeout=0, out=None, err=None):
+        """stdin: bytes or None. out/err: functions that take bytes. Returns the exit code."""
+        self.send(EXEC, struct.pack("<I", int(timeout * 1000)) + cmd.encode())
+        data = memoryview(stdin or b""); sent = 0; eof = False; status = None; stopping = 0
+        def stop(*_):
+            nonlocal stopping
+            stopping += 1; self.send(KILL, bytes([signal.SIGTERM if stopping == 1 else signal.SIGKILL]))
+        old = signal.signal(signal.SIGINT, stop)
+        try:
+            while status is None:
+                if not eof:
+                    if sent < len(data):
+                        k = min(16384, len(data) - sent); self.send(IN, bytes(data[sent:sent + k])); sent += k
+                    else:
+                        self.send(INEOF); eof = True
+                for t, p in self.frames(0 if not eof else 1.0):
+                    if t == OUT: (out or sys.stdout.buffer.write)(p); out or sys.stdout.flush()
+                    elif t == ERR: (err or sys.stderr.buffer.write)(p); err or sys.stderr.flush()
+                    elif t == EXIT: status = struct.unpack("<i", p)[0]
+                    elif t == FAIL: raise Gone("the Kobo said: " + p.decode(errors="replace"))
+        finally:
+            signal.signal(signal.SIGINT, old)
+        return status
+
+
+def ports():
+    if os.environ.get("KOBO_PORT"):
+        v = os.environ["KOBO_PORT"]
+        return [f"unix:/tmp/kobosim-android-{os.getuid()}/dev" if v == "sim" else v]
+    found = sorted(glob.glob("/dev/cu.usbmodem*"))
+    try:
+        last = open(CACHE).read().strip()
+        if last in found: found.remove(last); found.insert(0, last)
+    except OSError:
+        pass
+    return found
+
+
+def connect():
+    tried = []
+    for p in ports():
+        try:
+            l = Link(p)
+        except OSError as e:
+            tried.append(f"{p}: {e.strerror}"); continue
+        info = l.hello()
+        if info and info.startswith("a9dev"):
+            if not p.startswith("unix:"): open(CACHE, "w").write(p)
+            return l, info
+        l.close(); tried.append(f"{p}: no answer")
+    sys.exit("No Kobo on the cable. On the Kobo: menu > \"Dev link\" (once after each restart), then plug in the cable.\n"
+             "If it is plugged in as a USB disk: eject it first." + ("\n  " + "\n  ".join(tried) if tried else ""))
+
+
+class Lock:
+    def __enter__(self):
+        self.f = open(f"/tmp/kobo-devlink-{os.getuid()}.lock", "w"); fcntl.flock(self.f, fcntl.LOCK_EX); return self
+    def __exit__(self, *a):
+        self.f.close()
+
+
+def capture(l, cmd, stdin=None, timeout=60):
+    o, e = [], []
+    st = l.run(cmd, stdin, timeout, o.append, e.append)
+    return st, b"".join(o), b"".join(e)
+
+
+def must(l, cmd, stdin=None, timeout=60):
+    st, o, e = capture(l, cmd, stdin, timeout)
+    if st: sys.exit(f"Failed ({st}): {cmd}\n{(e or o).decode(errors='replace').strip()}")
+    return o
+
+
+def push(l, src, dst, quiet=False):
+    data = open(src, "rb").read()
+    if dst.endswith("/"): dst += os.path.basename(src)
+    z = len(data) > 65536; body = gzip.compress(data, 1) if z else data
+    q = shlex.quote(dst); tmp = shlex.quote(dst + ".a9part")
+    mode = "chmod 755 " + tmp + " && " if os.access(src, os.X_OK) else ""
+    t = time.time()
+    got = must(l, f"{'gzip -dc' if z else 'cat'} > {tmp} && {mode}mv -f {tmp} {q} && sync && md5sum {q}", body, timeout=300)
+    if got.split()[0].decode() != hashlib.md5(data).hexdigest(): sys.exit(f"{dst}: the copy on the Kobo differs!")
+    if not quiet: print(f"{src} -> {dst} ({len(data) // 1024} KB, {time.time() - t:.1f} s, checked)")
+
+
+def pull(l, src, dst):
+    st, o, e = capture(l, f"gzip -c < {shlex.quote(src)}", timeout=300)
+    if st: sys.exit(e.decode(errors="replace").strip() or f"cannot read {src}")
+    data = gzip.decompress(o)
+    if dst == "-": sys.stdout.buffer.write(data); return
+    if os.path.isdir(dst): dst = os.path.join(dst, os.path.basename(src))
+    open(dst, "wb").write(data); print(f"{src} -> {dst} ({len(data) // 1024} KB)")
+
+
+def png(w, h, rows):
+    def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    raw = b"".join(b"\0" + r for r in rows)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+
+
+def screenshot(l, path):
+    st, o, e = capture(l, '"$A9DEV" fbdump | gzip -c', timeout=120)
+    raw = gzip.decompress(o); i = raw.index(b"\n"); head = raw[:i].split(); px = raw[i + 1:]
+    if st or head[0] != b"A9FB": sys.exit(e.decode(errors="replace") or "no picture")
+    w, h, bpp, stride, ro, go, bo = map(int, head[1:]); rows = []
+    for y in range(h):
+        r = px[y * stride:(y + 1) * stride]
+        if bpp == 32:
+            v = bytearray(w * 3); b = bytes(r)
+            v[0::3], v[1::3], v[2::3] = b[ro // 8::4], b[go // 8::4], b[bo // 8::4]
+        elif bpp == 16:
+            q = struct.unpack(f"<{w}H", r); v = bytearray()
+            for p in q: v += bytes(((p >> 11 & 31) << 3, (p >> 5 & 63) << 2, (p & 31) << 3))
+        else:
+            v = bytes(c for g in r for c in (g, g, g))
+        rows.append(bytes(v))
+    path = path or os.path.join(HOME, "build", time.strftime("kobo-%H%M%S.png"))
+    open(path, "wb").write(png(w, h, rows)); print(path)
+
+
+def changed(l, names):
+    want = [n for n in names if os.path.isfile(os.path.join(BOOT, n))]
+    o = capture(l, "cd " + A9 + " && md5sum " + " ".join(shlex.quote(n) for n in want) + " 2>/dev/null")[1].decode()
+    there = {ln.split()[1]: ln.split()[0] for ln in o.splitlines() if len(ln.split()) == 2}
+    return [n for n in want if there.get(n) != hashlib.md5(open(os.path.join(BOOT, n), "rb").read()).hexdigest()]
+
+
+ANDROID = {
+    "state": "if [ -f /tmp/a9boot.pid ] && kill -0 $(cat /tmp/a9boot.pid) 2>/dev/null; then s=$(cat /tmp/a9boot.state 2>/dev/null); echo ${s:-awake}; else echo off; fi",   # empty file: awake
+    "start": f"sh {A9}/start-android.sh; sleep 1; tail -n 2 /tmp/start-android.log",
+    "wake": f"sh {A9}/start-android.sh",
+    "nap": "[ -f /tmp/a9boot.pid ] && kill -USR1 $(cat /tmp/a9boot.pid) && echo asked || echo 'Android is not running'",
+    # stopping is done when start-android.sh has tidied up after a9boot (Wi-Fi back to the reader, swap off, log saved): a start before that would lose its swap and sound helper
+    "stop": "[ -f /tmp/a9boot.pid ] || { echo 'Android is not running'; exit 0; }; L=/tmp/start-android.log; c=$(grep -c 'Android stopped' $L); kill $(cat /tmp/a9boot.pid); "
+            "i=0; while [ $(grep -c 'Android stopped' $L) -le $c ] && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done; j=0; while pidof gzip >/dev/null && [ $j -lt 30 ]; do sleep 1; j=$((j+1)); done; "
+            "n=$(pidof nickel); if [ $i -ge 120 ]; then echo 'Android did not finish stopping in 2 minutes'; exit 1; elif [ -n \"$n\" ] && grep -q 'T (stopped)' /proc/$n/status; then echo \"Android stopped ($((i+j)) s), but the reader is still paused\"; exit 1; else echo \"Android stopped ($((i+j)) s); the reader is back\"; fi",
+}
+
+
+def install():
+    vols = [v for v in glob.glob("/Volumes/KOBOeReader*") if os.path.isfile(v + "/.kobo/version")]
+    if not vols: sys.exit("No Kobo plugged in as a USB disk (tap \"Connect\" on the Kobo first).")
+    for v in vols:
+        d = v + "/.adds/a9dev"; os.makedirs(d, exist_ok=True)
+        open(d + "/a9dev", "wb").write(open(DEV, "rb").read())
+        os.makedirs(v + "/.adds/nm", exist_ok=True)
+        open(v + "/.adds/nm/devlink", "w").write(
+            "# Dev link: lets the Mac drive this Kobo over its cable (bin/kobo in the kobo-android project). Delete this file to remove the button.\n"
+            "menu_item :main :Dev link :cmd_output :8000 :/mnt/onboard/.adds/a9dev/a9dev toggle\n")
+        for junk in glob.glob(d + "/._*") + glob.glob(v + "/.adds/nm/._*"): os.remove(junk)
+        ok = open(d + "/a9dev", "rb").read() == open(DEV, "rb").read()
+        print(f"{v}: {'link and menu button copied' if ok else 'COPY DIFFERS'}")
+    os.sync(); print("Eject the Kobo, then on the Kobo: menu > \"Dev link\".")
+
+
+def main(a):
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)   # kobo ... | head: just stop
+    if not a or a[0] in ("-h", "--help", "help"): print(__doc__); return
+    c = a[0]
+    if c == "install": return install()
+    with Lock():
+        l, info = connect()
+        try:
+            if c == "status":
+                print(f"Kobo on {l.where}: {info}", flush=True)
+                l.run("echo \"Android: $(" + ANDROID["state"] + ")\"; echo \"Battery: $(cat /sys/class/power_supply/*/capacity 2>/dev/null | head -n 1)%\"; "
+                      "echo \"Wi-Fi: $(cat /sys/class/net/wlan0/carrier 2>/dev/null | sed 's/1/connected/;s/0/not connected/')\"; echo \"Free memory: $(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo) MB\"")
+            elif c == "sh":
+                sys.exit(l.run(" ".join(a[1:]), timeout=float(os.environ.get("KOBO_TIMEOUT", 0))))
+            elif c == "push": push(l, a[1], a[2])
+            elif c == "pull": pull(l, a[1], a[2] if len(a) > 2 else ".")
+            elif c == "screenshot": screenshot(l, a[1] if len(a) > 1 else None)
+            elif c == "tap": sys.exit(l.run(f'"$A9DEV" tap {int(a[1])} {int(a[2])}'))
+            elif c == "swipe": sys.exit(l.run(f'"$A9DEV" swipe {" ".join(str(int(x)) for x in a[1:5])}'))
+            elif c == "power": sys.exit(l.run('"$A9DEV" key power'))
+            elif c == "log":
+                f = "-f" in a; which = ([x for x in a[1:] if x != "-f"] or ["android"])[0]
+                path = {"android": "/tmp/a9boot.log", "start": "/tmp/start-android.log", "dev": "/tmp/a9dev.log"}[which]
+                sys.exit(l.run(f"tail -n 60 {'-f ' if f else ''}{path}"))
+            elif c == "android":
+                what = a[1] if len(a) > 1 else "state"
+                if what == "restart":
+                    if l.run(ANDROID["stop"]): sys.exit(1)
+                    l.run(ANDROID["start"])
+                else:
+                    sys.exit(l.run(ANDROID[what]))
+            elif c == "deploy":
+                names = [x for x in a[1:] if not x.startswith("--")] or ["a9boot", "a9screen", "a9touch", "start-android.sh", "android.conf", "headphones.sh", "zram.sh", "kobo-settings.sh"]
+                todo = changed(l, [os.path.basename(n) for n in names])
+                if not todo: print("Nothing changed."); return
+                if "--check" in a: print("Different on the Kobo: " + " ".join(todo)); return
+                was = capture(l, ANDROID["state"])[1].decode().strip()
+                if was in ("awake", "nap") and "--no-restart" not in a: l.run(ANDROID["stop"])
+                for n in todo: push(l, os.path.join(BOOT, n), A9 + "/" + n)
+                if was in ("awake", "nap") and "--no-restart" not in a: l.run(ANDROID["start"])
+            elif c == "off":
+                l.run("(sleep 1; \"$A9DEV\" off) </dev/null >/dev/null 2>&1 & echo 'The link switches off in a second.'")
+            else:
+                print(__doc__); sys.exit(2)
+        except Gone as e:
+            sys.exit(str(e))
+        finally:
+            l.close()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -1,0 +1,3 @@
+import subprocess,sys
+d=['-global','virtio-mmio.force-legacy=false','-drive','file=%s,format=raw,if=none,id=d0'%sys.argv[1],'-device','virtio-blk-device,drive=d0','-device','ramfb','-device','virtio-keyboard-device','-device','virtio-multitouch-device','-device','virtio-keyboard-device','-device','virtio-serial-device','-chardev','socket,id=sh,path=sh.sock,server=on,wait=off','-device','virtserialport,chardev=sh,name=sh','-chardev','file,id=log,path=ser.log','-device','virtserialport,chardev=log,name=log']
+print(subprocess.run(['python3','try.py',sys.argv[2]]+d,capture_output=True,text=True).stdout[-200:])

@@ -1,0 +1,334 @@
+#!/usr/bin/python3
+"""kobosim: run and drive the virtual e-reader.
+
+  kobosim start [--no-ui]        start it (--no-ui: plain Linux, no reader program)
+  kobosim stop                   shut it down
+  kobosim status                 is it running, and what is in it
+  kobosim screenshot [FILE]      save the screen as a PNG
+  kobosim tap X Y                touch the screen (0,0 is top left; 1072 x 1448)
+  kobosim swipe X1 Y1 X2 Y2      drag a finger
+  kobosim power                  press the power button
+  kobosim sh 'COMMAND'           run a command inside, as root
+  kobosim push FILE PATH         copy a file in
+  kobosim pull PATH FILE         copy a file out
+  kobosim install FILE.tgz       unpack a KoboRoot.tgz add-on, then restart
+  kobosim log                    messages from the reader program
+  kobosim save / reset           remember this state / go back to it
+  kobosim mcp                    MCP server on stdin/stdout, for Claude
+"""
+import base64, fcntl, json, os, re, shlex, shutil, socket, subprocess, sys, tempfile, time, uuid
+
+HOME = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+DEV = os.path.join(HOME, "device")
+DISK, CLEAN = os.path.join(DEV, "kobo.img"), os.path.join(DEV, "saved.img")
+RUN = f"/tmp/kobosim-android-{os.getuid()}"          # short path: macOS limits socket names to 104 letters
+W, H = 1072, 1448
+
+
+class SimError(Exception):
+    pass
+
+
+def p(name):
+    return os.path.join(RUN, name)
+
+
+def ensure_run_dir():
+    os.makedirs(RUN, mode=0o700, exist_ok=True)
+    st = os.lstat(RUN)
+    if st.st_uid != os.getuid() or os.path.islink(RUN):
+        raise SimError(f"{RUN} belongs to someone else")
+
+
+def pid():
+    try:
+        n = int(open(p("pid")).read())
+        cmd = subprocess.run(["ps", "-p", str(n), "-o", "command="], capture_output=True, text=True).stdout
+        return n if "qemu-system-arm" in cmd else None
+    except (OSError, ValueError):
+        return None
+
+
+def need_running():
+    if not pid():
+        raise SimError("The virtual e-reader is not running. Start it with: kobosim start")
+
+
+class Lock:
+    """One command at a time, so the CLI, the window and Claude can share the device."""
+    def __init__(self, name): self.name = name
+    def __enter__(self):
+        self.f = open(p(self.name + ".lock"), "w"); fcntl.flock(self.f, fcntl.LOCK_EX)
+    def __exit__(self, *_): self.f.close()
+
+
+def qmp(*commands):
+    need_running()
+    with Lock("qmp"):
+        s = socket.socket(socket.AF_UNIX); s.settimeout(15); s.connect(p("qmp")); f = s.makefile("rw")
+        def ask(c):
+            f.write(json.dumps(c) + "\n"); f.flush()
+            while True:
+                r = json.loads(f.readline())
+                if "error" in r: raise SimError(r["error"]["desc"])
+                if "return" in r: return r["return"]
+        try:
+            f.readline(); ask({"execute": "qmp_capabilities"})
+            out = None
+            for c in commands:
+                if isinstance(c, (int, float)): time.sleep(c)
+                else: out = ask(c)
+            return out
+        finally:
+            s.close()
+
+
+def sh(command, timeout=60):
+    need_running()
+    with Lock("shell"):
+        s = socket.socket(socket.AF_UNIX); s.settimeout(timeout); s.connect(p("shell"))
+        tag = uuid.uuid4().hex
+        # base64 keeps quoting and line lengths out of the way
+        b = base64.b64encode(command.encode()).decode()
+        lines = [f"rm -f /tmp/.c{tag[:8]}"]
+        lines += [f"echo {b[i:i+800]} >> /tmp/.c{tag[:8]}" for i in range(0, len(b), 800)]
+        lines += [f"echo {tag[:16]}''{tag[16:]}; base64 -d < /tmp/.c{tag[:8]} > /tmp/.r{tag[:8]}; "
+                  f"sh /tmp/.r{tag[:8]} < /dev/null 2>&1; echo \"{tag[16:]}''{tag[:16]} $?\"; "
+                  f"rm -f /tmp/.c{tag[:8]} /tmp/.r{tag[:8]}"]
+        start, end = tag.encode(), (tag[16:] + "''" + tag[:16]).encode()
+        buf = b""
+        try:
+            s.sendall(("\n".join(lines) + "\n").encode())
+            while True:
+                m = re.search(re.escape(end) + rb" (\d+)\r?\n", buf)
+                if m: break
+                chunk = s.recv(65536)
+                if not chunk: raise SimError("The device closed the connection")
+                buf += chunk
+        except socket.timeout:
+            raise SimError(f"No answer within {timeout} seconds. Output so far:\n" + buf.decode(errors="replace")[-2000:])
+        finally:
+            s.close()
+        body = buf[:m.start()]
+        i = body.rfind(start)
+        body = body[i + len(start):].lstrip(b"\r\n") if i >= 0 else body
+        return int(m.group(1)), body.decode(errors="replace").replace("\r\n", "\n")
+
+
+def console():
+    try: return open(p("console.log"), errors="replace").read()
+    except FileNotFoundError: return ""
+
+
+def start(ui=True, wait=90):
+    if pid(): return "Already running."
+    ensure_run_dir()
+    for n in ("qmp", "qmp2", "shell", "console.log"):
+        if os.path.exists(p(n)): os.unlink(p(n))
+    # Kobo's own unmodified 4.9.77 kernel. It has no drivers for an emulated board, so one add-on driver
+    # (simdrv) is loaded from the ramdisk. BTIF_init is the Bluetooth chip link, which is not emulated.
+    boot = "console=ttyS0,921600n1 initcall_blacklist=BTIF_init,watchdog_feeder_init" + f" sim.time={int(time.time())}" + ("" if ui else " sim.noui")
+    kp, rd = f"{DEV}/kernel-parts", f"{DEV}/ramdisk-real.gz"
+    subprocess.run([sys.executable, "mkdtb.py", boot, str(os.path.getsize(rd))], cwd=kp, check=True)
+    subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "sim.dts", "-o", p("sim.dtb")], cwd=kp, check=True)
+    shutil.copyfile(rd, p("rd.gz"))          # these options cannot hold a path with commas or be very long
+    args = ["qemu-system-arm", "-M", "virt,highmem=off,gic-version=2", "-cpu", "max", "-smp", "2", "-m", "512",
+            "-accel", "tcg,thread=multi,tb-size=256", "-display", "none", "-nic", "none",   # no network on purpose
+            "-kernel", f"{DEV}/kobo-kernel.elf", "-device", f"loader,file={p('rd.gz')},addr=0x4a000000,force-raw=on",
+            "-device", f"loader,file={p('sim.dtb')},addr=0x44000000,force-raw=on",
+            "-global", "virtio-mmio.force-legacy=false",
+            "-drive", f"file={DISK.replace(',', ',,')},format=raw,if=none,id=d0", "-device", "virtio-blk-device,drive=d0",
+            "-device", "ramfb", "-device", "virtio-keyboard-device", "-device", "virtio-multitouch-device", "-device", "virtio-keyboard-device",
+            "-device", "virtio-serial-device", "-chardev", f"socket,id=sh,path={p('shell')},server=on,wait=off",
+            "-device", "virtserialport,chardev=sh,name=sh", "-chardev", f"file,id=log,path={p('console.log')}",
+            "-device", "virtserialport,chardev=log,name=log",
+            "-qmp", f"unix:{p('qmp')},server=on,wait=off", "-qmp", f"unix:{p('qmp2')},server=on,wait=off", "-serial", "none"]
+    with open(p("qemu.log"), "w") as log:
+        q = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    open(p("pid"), "w").write(str(q.pid))
+    end = time.time() + wait
+    while time.time() < end:
+        if q.poll() is not None: raise SimError("The emulator stopped: " + open(p("qemu.log")).read()[-1500:])
+        if "SIM: ready" in console(): return "Started."
+        time.sleep(0.5)
+    raise SimError("It started but did not get ready. Console:\n" + console()[-2000:])
+
+
+def stop():
+    n = pid()
+    if not n: return "Not running."
+    try: sh("killall nickel hindenburg 2>/dev/null; sleep 1; sync; umount /mnt/onboard; mount -o remount,ro /; sync", 20)
+    except (SimError, OSError): pass
+    try: qmp({"execute": "quit"})
+    except (SimError, OSError, ValueError): pass
+    for _ in range(40):
+        if not pid(): return "Stopped."
+        time.sleep(0.25)
+    raise SimError(f"The emulator (process {n}) did not stop.")
+
+
+def screenshot(path=None):
+    path = os.path.abspath(path or os.path.join(tempfile.gettempdir(), "kobosim.png"))
+    tmp = p("shot.png")
+    with Lock("shot"):
+        qmp({"execute": "screendump", "arguments": {"filename": tmp, "format": "png"}})
+        shutil.copyfile(tmp, path)
+    return path
+
+
+def _mt(kind, x=None, y=None):
+    ev = []
+    if kind in ("begin", "update"):
+        ev.append({"type": "mtt", "data": {"type": kind, "slot": 0, "tracking-id": 1, "axis": "x", "value": 0}})
+        # the touch panel sits sideways behind the screen and reports plain pixels
+        for axis, v in (("x", max(0, min(H - 1, y))), ("y", W - 1 - max(0, min(W - 1, x)))):
+            # Linux drops a coordinate equal to the last one, so a new touch first moves by one pixel
+            for n in ((round(v) ^ 1, round(v)) if kind == "begin" else (round(v),)):
+                ev.append({"type": "mtt", "data": {"type": "data", "slot": 0, "tracking-id": 1, "axis": axis, "value": n}})
+    else:
+        ev.append({"type": "mtt", "data": {"type": "end", "slot": 0, "tracking-id": -1, "axis": "x", "value": 0}})
+    return {"execute": "input-send-event", "arguments": {"events": ev}}
+
+
+def tap(x, y, hold=0.12):
+    qmp(_mt("begin", x, y), hold, _mt("end"))
+    return f"Tapped {x:g}, {y:g}."
+
+
+def swipe(x1, y1, x2, y2, secs=0.35):
+    n = 12
+    steps = [_mt("begin", x1, y1)]
+    for i in range(1, n + 1): steps += [secs / n, _mt("update", x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n)]
+    qmp(*steps, 0.02, _mt("end"))
+    return "Swiped."
+
+
+def power():
+    key = lambda d: {"execute": "input-send-event", "arguments": {"events": [
+        {"type": "key", "data": {"down": d, "key": {"type": "qcode", "data": "power"}}}]}}
+    qmp(key(True), 0.15, key(False))
+    return "Pressed the power button."
+
+
+def push(src, dst):
+    data = open(src, "rb").read()
+    q, b = shlex.quote(dst), base64.b64encode(data).decode()
+    sh(f"rm -f /tmp/.push; mkdir -p $(dirname {q})")
+    for i in range(0, len(b), 200000):
+        code, out = sh(f"cat >> /tmp/.push <<'E'\n{b[i:i+200000]}\nE", 120)
+        if code: raise SimError(out)
+    code, out = sh(f"base64 -d < /tmp/.push > {q} && rm /tmp/.push && sync && wc -c < {q}", 120)
+    if code or int(out.split()[-1]) != len(data): raise SimError("The copy did not arrive complete: " + out)
+    return f"Copied {len(data)} bytes to {dst}."
+
+
+def pull(src, dst):
+    code, out = sh(f"base64 < {shlex.quote(src)}", 300)
+    if code: raise SimError(out)
+    data = base64.b64decode(out)
+    open(dst, "wb").write(data)
+    return f"Saved {len(data)} bytes to {os.path.abspath(dst)}."
+
+
+def install(tgz):
+    push(tgz, "/tmp/addon.tgz")
+    code, out = sh("gunzip -t /tmp/addon.tgz && tar xzf /tmp/addon.tgz -C / && rm /tmp/addon.tgz && sync", 300)
+    if code: raise SimError("Not installed: " + out)
+    stop(); start()
+    return "Installed, and restarted."
+
+
+def log():
+    return sh("tail -n 80 /tmp/nickel.log")[1]
+
+
+def status():
+    n = pid()
+    if not n: return "Not running." + (" A saved state exists." if os.path.exists(CLEAN) else "")
+    _, out = sh("pidof nickel >/dev/null && echo 'Reader program: running' || echo 'Reader program: not running'; "
+                "df -h /mnt/onboard / | tail -n +2; uname -r; free -m | head -2")
+    return f"Running (process {n}).\n{out}"
+
+
+def clone(a, b):
+    if pid(): raise SimError("Stop it first: kobosim stop")
+    subprocess.run(["cp", "-c", a, b + ".new"], check=True); os.replace(b + ".new", b)
+
+
+def save(): clone(DISK, CLEAN); return "Saved this state."
+
+
+def reset():
+    if not os.path.exists(CLEAN): raise SimError("Nothing saved yet. Use: kobosim save")
+    clone(CLEAN, DISK); return "Back to the saved state."
+
+
+# ---------------------------------------------------------------- MCP
+NUM, STR = {"type": "number"}, {"type": "string"}
+TOOLS = {
+    "start": ("Start the virtual e-reader and wait until it is ready.", {"ui": {"type": "boolean", "description": "false: plain Linux without the reader program"}}, [], lambda a: start(a.get("ui", True))),
+    "stop": ("Shut the virtual e-reader down cleanly.", {}, [], lambda a: stop()),
+    "status": ("Whether it is running, with free storage and memory.", {}, [], lambda a: status()),
+    "screenshot": ("See the screen. 1072 x 1448 pixels; tap coordinates are pixels of this picture.", {}, [], None),
+    "tap": ("Touch the screen at a pixel. Use hold (seconds) for a long press.", {"x": NUM, "y": NUM, "hold": NUM}, ["x", "y"], lambda a: tap(a["x"], a["y"], a.get("hold", 0.12))),
+    "swipe": ("Drag a finger from one pixel to another.", {"x1": NUM, "y1": NUM, "x2": NUM, "y2": NUM}, ["x1", "y1", "x2", "y2"], lambda a: swipe(a["x1"], a["y1"], a["x2"], a["y2"])),
+    "power": ("Press the power button (sleep or wake).", {}, [], lambda a: power()),
+    "shell": ("Run a command inside the virtual device as root. Never reaches the Mac or the real e-reader.", {"command": STR, "timeout": NUM}, ["command"], lambda a: "exit %d\n%s" % sh(a["command"], a.get("timeout", 60))),
+    "push": ("Copy a file from the Mac into the device.", {"mac_path": STR, "device_path": STR}, ["mac_path", "device_path"], lambda a: push(a["mac_path"], a["device_path"])),
+    "pull": ("Copy a file from the device to the Mac.", {"device_path": STR, "mac_path": STR}, ["device_path", "mac_path"], lambda a: pull(a["device_path"], a["mac_path"])),
+    "install": ("Install a KoboRoot.tgz add-on in the virtual device, then restart it.", {"mac_path": STR}, ["mac_path"], lambda a: install(a["mac_path"])),
+    "log": ("Last messages from the reader program.", {}, [], lambda a: log()),
+    "save": ("Remember the device's current state. It must be stopped.", {}, [], lambda a: save()),
+    "reset": ("Go back to the saved state, discarding changes since. It must be stopped.", {}, [], lambda a: reset()),
+}
+
+
+def mcp():
+    for line in sys.stdin:
+        try: m = json.loads(line)
+        except ValueError: continue
+        if "id" not in m: continue
+        r = {"jsonrpc": "2.0", "id": m["id"]}
+        meth, a = m.get("method"), m.get("params") or {}
+        if meth == "initialize":
+            r["result"] = {"protocolVersion": a.get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}},
+                           "serverInfo": {"name": "kobosim", "version": "1.0"},
+                           "instructions": "Drives a virtual e-reader on this Mac. Take a screenshot before tapping and after each action."}
+        elif meth == "ping": r["result"] = {}
+        elif meth == "tools/list":
+            r["result"] = {"tools": [{"name": n, "description": d, "inputSchema": {"type": "object", "properties": pr, "required": rq}} for n, (d, pr, rq, _) in TOOLS.items()]}
+        elif meth == "tools/call":
+            try:
+                n, args = a["name"], a.get("arguments") or {}
+                if n == "screenshot":
+                    data = base64.b64encode(open(screenshot(p("mcp.png")), "rb").read()).decode()
+                    c = [{"type": "image", "data": data, "mimeType": "image/png"}]
+                else: c = [{"type": "text", "text": str(TOOLS[n][3](args))}]
+                r["result"] = {"content": c}
+            except Exception as e:
+                r["result"] = {"content": [{"type": "text", "text": f"{type(e).__name__}: {e}"}], "isError": True}
+        else: r["error"] = {"code": -32601, "message": "Unknown method"}
+        print(json.dumps(r), flush=True)
+
+
+def main(a):
+    if not a or a[0] in ("-h", "--help", "help"): print(__doc__); return 0
+    os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + os.environ.get("PATH", "/usr/bin:/bin")
+    c, a = a[0], a[1:]
+    if c == "mcp": mcp(); return 0
+    if c == "sh":
+        code, out = sh(" ".join(a)); sys.stdout.write(out); return code
+    n = {"start": lambda: start("--no-ui" not in a), "stop": stop, "status": status, "screenshot": lambda: screenshot(*a[:1]),
+         "tap": lambda: tap(*map(float, a[:3])), "swipe": lambda: swipe(*map(float, a[:5])), "power": power,
+         "push": lambda: push(*a[:2]), "pull": lambda: pull(*a[:2]), "install": lambda: install(a[0]),
+         "log": log, "save": save, "reset": reset}.get(c)
+    if not n: print(f"Unknown command: {c}\n{__doc__}", file=sys.stderr); return 2
+    print(n()); return 0
+
+
+if __name__ == "__main__":
+    try: sys.exit(main(sys.argv[1:]))
+    except (SimError, OSError, subprocess.CalledProcessError) as e:
+        print(f"kobosim: {e}", file=sys.stderr); sys.exit(1)
+    except (TypeError, IndexError, ValueError):
+        print(__doc__, file=sys.stderr); sys.exit(2)

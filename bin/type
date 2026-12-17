@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""type: type into the simulated Kobo from this terminal.
+
+Click a box in the simulator window first, then type here and press Return. The text goes to the virtual
+keyboard only: it is not shown, not saved and not written to any log. An empty line presses Return on the Kobo.
+"""
+import getpass, os, sys
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+sys.dont_write_bytecode = True
+ld = SourceFileLoader("kobosim", os.path.join(os.path.dirname(os.path.realpath(__file__)), "kobosim"))
+sim = module_from_spec(spec_from_loader("kobosim", ld)); ld.exec_module(sim)
+
+PLAIN = {" ": "spc", "-": "minus", "=": "equal", "[": "bracket_left", "]": "bracket_right", ";": "semicolon", "'": "apostrophe",
+         "`": "grave_accent", "\\": "backslash", ",": "comma", ".": "dot", "/": "slash"}
+SHIFT = dict(zip("!@#$%^&*()", "1234567890")) | {"_": "minus", "+": "equal", "{": "bracket_left", "}": "bracket_right", ":": "semicolon",
+         '"': "apostrophe", "~": "grave_accent", "|": "backslash", "<": "comma", ">": "dot", "?": "slash"}
+
+def keys(c):
+    if c in PLAIN: return PLAIN[c], False
+    if c in SHIFT: return SHIFT[c], True
+    if c.isascii() and c.isalnum(): return c.lower(), c.isupper()
+    return None, False
+
+def ev(q, down): return {"execute": "input-send-event", "arguments": {"events": [{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": q}}}]}}
+
+def send(text):
+    todo = [keys(c) for c in text]
+    if any(q is None for q, _ in todo): print("  Not sent: it has a character this keyboard cannot type (only plain English letters, digits and symbols)."); return
+    out = []
+    for q, up in todo:
+        if up: out += [ev("shift", True), 0.02]
+        out += [ev(q, True), 0.04, ev(q, False), 0.06]
+        if up: out += [ev("shift", False), 0.02]
+    sim.qmp(*out); print(f"  Sent {len(text)} characters.")
+
+def main():
+    print("\n  TYPE INTO THE SIMULATED KOBO\n\n  1. In the simulator window, click the box you want to fill. Wait until the keyboard shows there.\n  2. Type here and press Return. You will not see the text here: it is hidden and not saved.\n"
+          "  3. Press Return on an empty line to press Return on the Kobo.\n  Type  erase  to clear the box,  quit  to stop.\n")
+    while True:
+        try: t = getpass.getpass("  Type here (hidden): ")
+        except (EOFError, KeyboardInterrupt): print(); return
+        try:
+            if t == "quit": return
+            if t == "erase": sim.qmp(*[x for _ in range(80) for x in (ev("backspace", True), 0.01, ev("backspace", False), 0.01)]); print("  Cleared.")
+            elif t: send(t)
+            else: sim.qmp(ev("ret", True), 0.05, ev("ret", False)); print("  Pressed Return.")
+        except Exception as e: print("  That did not work:", type(e).__name__)
+        t = None
+
+if __name__ == "__main__": main()

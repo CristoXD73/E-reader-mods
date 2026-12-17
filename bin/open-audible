@@ -1,0 +1,6 @@
+#!/bin/bash
+# open-audible : open Audible in the simulator (retries until Android has unlocked its storage) and wait for its first screen
+cd "$(dirname "$0")/.."
+bin/android-keyboard >/dev/null
+for i in 1 2 3 4 5 6 7 8 9 10; do R=$(bin/a9 'am start -n com.audible.application/.MainLauncher'); case "$R" in *Error*) sleep 4;; *Starting*) break;; esac; done; echo "$R"
+for n in 1 2 3; do R=$(python3 bin/kobosim sh 'L=$(grep -n "START u0.*audible.*MainLauncher" /tmp/a9boot.log | tail -1 | cut -d: -f1); i=0; until [ $i -ge 9 ] || tail -n +$L /tmp/a9boot.log | grep -qE "application.ftue.FtueExperienceActivity\" 1072|Fatal signal|FATAL EXC"; do i=$((i+1)); sleep 4; done; tail -n +$L /tmp/a9boot.log | grep -E "START u0|Fatal signal|FATAL EXC|ANR in|first picture|Displayed" | tail -6 | cut -c1-150'); case "$R" in *'FtueExperienceActivity" 1072'*|*atal*|*FATAL*) break;; esac; done; echo "$R"

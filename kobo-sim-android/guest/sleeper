@@ -1,0 +1,10 @@
+#!/bin/sh
+# Simulated sleep. The reader writes "mem" to /sys/power/state and, as on the real board,
+# is held there until something wakes it: a touch or the power key in light sleep,
+# only the power key when it has asked for deep sleep.
+release() { cat /tmp/power/state > /dev/null & c=$!; usleep 400000; kill $c 2>/dev/null; wait $c 2>/dev/null; }
+watch() { while dd if=/dev/input/$1 of=/dev/null bs=16 count=1 2>/dev/null; do
+  [ $1 = event1 ] && [ "$(cat /tmp/power/state-extended)" = 1 ] && continue
+  release; done; }
+watch event1 & watch event2 &
+wait

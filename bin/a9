@@ -1,0 +1,11 @@
+#!/bin/sh
+# a9 'COMMAND' : run a shell command inside the Android that a9boot started in the simulator, as root.
+# Examples:  bin/a9 'am start -n com.android.settings/.Settings'      bin/a9 'pm list features | grep -i wifi'
+# Enters Android's own file view through the running zygote (/proc/PID/root) and borrows its environment
+# (BOOTCLASSPATH etc.), so Android's tools (am, pm, dumpsys, input) work. The command travels base64-encoded.
+cd "$(dirname "$0")/.." || exit 1
+B=$(printf '%s\n' "$*" | base64 | tr -d '\n')
+python3 bin/kobosim sh "Z=\$(pidof zygote || pidof app_process32 | cut -d' ' -f1); [ -n \"\$Z\" ] || { echo 'Android is not running'; exit 1; }
+echo $B | base64 -d > /proc/\$Z/root/data/local/tmp/a9cmd.sh
+E=\$(tr '\0' '\n' < /proc/\$Z/environ | grep -E '^(BOOTCLASSPATH|SYSTEMSERVERCLASSPATH|ANDROID_[A-Z_]*|EXTERNAL_STORAGE|PATH)=' | tr '\n' ' ')
+chroot /proc/\$Z/root /system/bin/env \$E /system/bin/sh /data/local/tmp/a9cmd.sh 2>&1"

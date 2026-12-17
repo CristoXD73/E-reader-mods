@@ -1,0 +1,39 @@
+#!/bin/sh
+# Stands in for /etc/init.d/rcS: same order and settings, without the real-hardware steps.
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/lib
+mount -t proc none /proc; mount -t sysfs none /sys; mount -t tmpfs none /tmp
+for a in $(cat /proc/cmdline); do case $a in sim.time=*) date -u -s @${a#sim.time=} > /dev/null;; esac; done   # the board has no clock
+mkdir -p /root /var/lib /var/log /var/run /dev/pts /mnt/onboard
+mount -t tmpfs none /var/lib; mount -t tmpfs none /var/log; mount -t tmpfs none /var/run; mount -t devpts none /dev/pts
+for n in 0 0p1 0p2 0p3 0p4 0p5 0p6 0p7 0p8 0p9 0p10 0p11 0p12; do ln -sf /dev/vda${n#0p} /dev/mmcblk$n; done; ln -sf /dev/vda /dev/mmcblk0
+# Simulated parts: battery, charging light, front light. Change them while it runs, e.g.
+#   echo 15 > /sys/class/power_supply/bd71827_bat/capacity
+for c in power_supply leds backlight; do mount -t tmpfs none /sys/class/$c; done
+B=/sys/class/power_supply/bd71827_bat; mkdir -p $B; echo 82 > $B/capacity; echo Charging > $B/status; echo 1 > $B/charging   # plugged in, so it does not doze between taps
+ln -s bd71827_bat /sys/class/power_supply/battery
+mkdir -p /sys/class/leds/bd71828-green-led /sys/class/leds/aw99703-bl_FL1 /sys/class/backlight/lm3630a_led
+echo 0 > /sys/class/leds/bd71828-green-led/brightness
+for d in /sys/class/leds/aw99703-bl_FL1 /sys/class/backlight/lm3630a_led; do echo 10 > $d/color; echo 10 > $d/max_color; echo 20 > $d/brightness; echo 100 > $d/max_brightness; done
+# Simulated sleep, see /sim/sleeper. The picture stays up (as e-paper would) and the controls keep answering.
+mkdir -p /tmp/power; mkfifo /tmp/power/state; echo 0 > /tmp/power/state-extended; echo 0 > /tmp/power/wakeup_count
+mount --bind /tmp/power /sys/power; /sim/sleeper > /dev/null 2>&1 &
+mkdir -p /var/run/dbus /var/lib/dbus /dev/shm; mkfifo /tmp/nickel-hardware-status
+hostname kobo; ifconfig lo 127.0.0.1 up
+export PLATFORM=mt8113t-ntx PRODUCT=$(/bin/kobo_config.sh) INTERFACE=wlan0 WIFI_MODULE=wlan_drv_gen4m
+echo "SIM: product $PRODUCT"
+echo 0 > /proc/perfmgr/tchbst/kernel/tb_enable   # no processor speed control here; the touch speed-up would crash looking for it
+mount -t tmpfs none /drivers/mt8113t-ntx/mt66xx   # hide the Wi-Fi and Bluetooth chip drivers: they load fine, then crash because there is no chip
+dosfsck -a -w /dev/vda12 >/dev/null
+mount -t vfat -o noatime,nodiratime,shortname=mixed,utf8,iocharset=ascii /dev/vda12 /mnt/onboard && echo "SIM: onboard mounted"
+export NICKEL_HOME=/mnt/onboard/.kobo LD_LIBRARY_PATH=/usr/local/Kobo LANG=en_US.UTF-8
+dbus-uuidgen > /var/lib/dbus/machine-id; dbus-daemon --system &
+export DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --print-address --fork)
+# The reader's own developer setting that stops it dozing between taps. Only in this virtual copy.
+C="/mnt/onboard/.kobo/Kobo/Kobo eReader.conf"
+[ -f "$C" ] && ! grep -q '^ForceWifiOn=' "$C" && printf '\n[DeveloperSettings]\nForceWifiOn=true\n' >> "$C"
+syslogd -C512   # read it with: kobosim sh logread
+export > /tmp/sim.env
+(exec 3<> /dev/sim-sh; while :; do /bin/sh <&3 >&3 2>&1; usleep 100000; done) &   # one lasting connection, so nothing sent to it is lost
+grep -q sim.noui /proc/cmdline || /sim/ui &
+echo "SIM: ready"
+while :; do sleep 3600; done

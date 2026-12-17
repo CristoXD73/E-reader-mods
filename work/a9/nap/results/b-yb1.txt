@@ -1,0 +1,141 @@
+TAP -> VISIBLE: 159.27 s
+YARDSTICK (reader start, same work every time): 7.99 s
+49.46 Memory free: 304 MB
+[  12.33] boot: step 9%: Loading Android's building blocks
+[  16.59] boot: step 13%: Loading pictures and text
+[  18.35] boot: step 15%: Android's heart is beating
+[  20.79] boot: step 18%: Looking through the apps
+[  24.20] boot: step 22%: Starting the windows
+[  30.66] boot: step 27%: Android is ready inside
+[  33.39] boot: step 29%: Starting the home screen
+[  33.39] I/ActivityManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0
+[  44.52] boot: setting sys.boot_completed=1
+[  44.52] boot: step 37%: Android has started
+[  46.08] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.MainLauncher} from uid 0
+[  47.92] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.MainLauncher} from uid 0
+[  50.52] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.MainLauncher} from uid 0
+[  52.06] boot: step 42%: Opening Audible
+[  59.94] boot: step 50%: Audible: waking up
+[  79.82] boot: step 56%: Audible: your account
+[  83.96] boot: step 60%: Audible: its settings
+[  88.76] boot: step 62%: Audible: its storage
+[ 102.54] boot: step 66%: Audible: your settings
+[ 109.10] boot: step 72%: Audible: the player
+[ 116.28] boot: step 83%: Audible: book protection
+[ 116.85] boot: step 87%: Audible: listening history
+[ 118.48] boot: step 90%: Audible: the sound
+[ 125.50] boot: step 92%: Audible: almost there
+[ 146.49] I/ActivityManager: START u0 {flg=0x10000000 cmp=com.audible.application/.ftue.FtueExperienceActivity
+1
+77.9 s (kernel 36) com.audible.application               
+71.4 s (kernel 27) system_server                         
+24.4 s (kernel 11) com.android.systemui                  
+12.4 s (kernel 6) /vendor/bin/a9screen 
+11.6 s (kernel 11) [kswapd0]
+7.9 s (kernel 2) /usr/local/Kobo/nickel -platform kobo 
+7.8 s (kernel 3) zygote                                
+7.1 s (kernel 6) /mnt/onboard/.adds/android9/a9boot /mn
+4.2 s (kernel 4) [loop0]
+4.0 s (kernel 2) android.process.media                 
+3.7 s (kernel 2) com.android.settings                  
+3.6 s (kernel 3) [loop1]
+3.1 s (kernel 1) org.lineageos.lineageparts            
+2.7 s (kernel 2) [rcu_preempt]
+2.6 s (kernel 1) sh /tmp/procs.sh 16 
+2.5 s (kernel 1) /system/bin/audioserver 
+49.63 user 17 sys 80 iowait 0 idle 0  read 93 MB wrote 1 MB avail 303
+50.81 user 6 sys 72 iowait 3 idle 16  read 95 MB wrote 1 MB avail 302
+52.46 user 20 sys 77 iowait 0 idle 1  read 107 MB wrote 1 MB avail 282
+54.45 user 42 sys 57 iowait 0 idle 0  read 117 MB wrote 1 MB avail 273
+55.99 user 56 sys 43 iowait 0 idle 0  read 121 MB wrote 1 MB avail 269
+57.42 user 58 sys 40 iowait 0 idle 0  read 126 MB wrote 1 MB avail 266
+58.78 user 30 sys 53 iowait 2 idle 12  read 132 MB wrote 1 MB avail 264
+59.97 user 20 sys 58 iowait 3 idle 17  read 149 MB wrote 1 MB avail 265
+61.19 user 23 sys 50 iowait 5 idle 20  read 163 MB wrote 1 MB avail 264
+62.36 user 21 sys 42 iowait 10 idle 25  read 176 MB wrote 1 MB avail 262
+63.49 user 29 sys 42 iowait 5 idle 21  read 183 MB wrote 1 MB avail 260
+64.66 user 33 sys 37 iowait 3 idle 24  read 190 MB wrote 1 MB avail 251
+65.82 user 29 sys 39 iowait 6 idle 23  read 208 MB wrote 1 MB avail 250
+67.01 user 30 sys 38 iowait 4 idle 26  read 217 MB wrote 1 MB avail 257
+68.22 user 23 sys 47 iowait 4 idle 24  read 225 MB wrote 1 MB avail 254
+69.36 user 43 sys 34 iowait 3 idle 17  read 231 MB wrote 1 MB avail 253
+70.53 user 35 sys 48 iowait 2 idle 13  read 237 MB wrote 1 MB avail 251
+71.86 user 38 sys 42 iowait 3 idle 15  read 242 MB wrote 1 MB avail 247
+73.17 user 31 sys 61 iowait 1 idle 5  read 247 MB wrote 2 MB avail 249
+74.38 user 30 sys 49 iowait 3 idle 17  read 254 MB wrote 2 MB avail 247
+75.58 user 36 sys 49 iowait 0 idle 13  read 260 MB wrote 9 MB avail 245
+76.78 user 39 sys 34 iowait 2 idle 22  read 266 MB wrote 9 MB avail 245
+77.99 user 37 sys 40 iowait 1 idle 20  read 269 MB wrote 9 MB avail 244
+79.31 user 44 sys 42 iowait 0 idle 12  read 270 MB wrote 9 MB avail 242
+80.85 user 47 sys 49 iowait 0 idle 2  read 274 MB wrote 10 MB avail 237
+82.72 user 37 sys 62 iowait 0 idle 0  read 280 MB wrote 10 MB avail 231
+84.16 user 22 sys 77 iowait 0 idle 0  read 297 MB wrote 12 MB avail 233
+85.81 user 30 sys 68 iowait 0 idle 0  read 299 MB wrote 13 MB avail 231
+87.61 user 36 sys 62 iowait 0 idle 0  read 304 MB wrote 13 MB avail 227
+89.18 user 35 sys 64 iowait 0 idle 0  read 306 MB wrote 15 MB avail 214
+90.58 user 39 sys 60 iowait 0 idle 0  read 309 MB wrote 16 MB avail 213
+92.03 user 47 sys 46 iowait 0 idle 5  read 310 MB wrote 16 MB avail 212
+93.53 user 35 sys 57 iowait 0 idle 5  read 312 MB wrote 17 MB avail 195
+94.99 user 49 sys 50 iowait 0 idle 0  read 314 MB wrote 17 MB avail 193
+96.53 user 59 sys 40 iowait 0 idle 0  read 315 MB wrote 18 MB avail 191
+98.12 user 46 sys 53 iowait 0 idle 0  read 315 MB wrote 18 MB avail 192
+99.69 user 47 sys 52 iowait 0 idle 0  read 319 MB wrote 18 MB avail 188
+101.46 user 45 sys 54 iowait 0 idle 0  read 320 MB wrote 19 MB avail 181
+103.45 user 48 sys 51 iowait 0 idle 0  read 321 MB wrote 20 MB avail 178
+105.93 user 41 sys 58 iowait 0 idle 0  read 334 MB wrote 22 MB avail 158
+109.29 user 30 sys 69 iowait 0 idle 0  read 343 MB wrote 22 MB avail 159
+112.36 user 32 sys 67 iowait 0 idle 0  read 348 MB wrote 22 MB avail 161
+114.91 user 43 sys 56 iowait 0 idle 0  read 352 MB wrote 22 MB avail 164
+117.52 user 46 sys 53 iowait 0 idle 0  read 359 MB wrote 22 MB avail 160
+119.67 user 42 sys 57 iowait 0 idle 0  read 366 MB wrote 23 MB avail 165
+122.83 user 48 sys 51 iowait 0 idle 0  read 370 MB wrote 23 MB avail 165
+124.63 user 56 sys 43 iowait 0 idle 0  read 371 MB wrote 23 MB avail 164
+126.22 user 57 sys 42 iowait 0 idle 0  read 373 MB wrote 23 MB avail 163
+127.74 user 50 sys 50 iowait 0 idle 0  read 376 MB wrote 23 MB avail 164
+129.45 user 62 sys 37 iowait 0 idle 0  read 377 MB wrote 23 MB avail 161
+131.31 user 46 sys 53 iowait 0 idle 0  read 380 MB wrote 23 MB avail 160
+133.32 user 45 sys 54 iowait 0 idle 0  read 387 MB wrote 23 MB avail 162
+134.99 user 38 sys 61 iowait 0 idle 0  read 394 MB wrote 23 MB avail 159
+136.65 user 51 sys 48 iowait 0 idle 0  read 395 MB wrote 23 MB avail 162
+138.44 user 55 sys 44 iowait 0 idle 0  read 398 MB wrote 23 MB avail 160
+140.39 user 48 sys 51 iowait 0 idle 0  read 400 MB wrote 23 MB avail 157
+142.35 user 50 sys 49 iowait 0 idle 0  read 401 MB wrote 23 MB avail 165
+144.23 user 52 sys 47 iowait 0 idle 0  read 405 MB wrote 24 MB avail 163
+145.73 user 53 sys 46 iowait 0 idle 0  read 406 MB wrote 24 MB avail 161
+147.47 user 44 sys 55 iowait 0 idle 0  read 409 MB wrote 24 MB avail 161
+149.03 user 42 sys 57 iowait 0 idle 0  read 412 MB wrote 24 MB avail 164
+150.77 user 53 sys 46 iowait 0 idle 0  read 414 MB wrote 25 MB avail 162
+153.50 user 39 sys 60 iowait 0 idle 0  read 416 MB wrote 26 MB avail 171
+155.27 user 42 sys 57 iowait 0 idle 0  read 419 MB wrote 26 MB avail 167
+156.74 user 41 sys 58 iowait 0 idle 0  read 424 MB wrote 27 MB avail 166
+158.11 user 36 sys 63 iowait 0 idle 0  read 426 MB wrote 27 MB avail 170
+159.83 user 48 sys 51 iowait 0 idle 0  read 430 MB wrote 27 MB avail 165
+162.16 user 45 sys 54 iowait 0 idle 0  read 432 MB wrote 29 MB avail 175
+163.74 user 51 sys 48 iowait 0 idle 0  read 435 MB wrote 29 MB avail 173
+165.40 user 42 sys 57 iowait 0 idle 0  read 438 MB wrote 29 MB avail 171
+166.82 user 42 sys 57 iowait 0 idle 0  read 439 MB wrote 29 MB avail 172
+168.17 user 50 sys 50 iowait 0 idle 0  read 439 MB wrote 30 MB avail 173
+169.56 user 29 sys 69 iowait 0 idle 0  read 446 MB wrote 30 MB avail 175
+171.07 user 42 sys 56 iowait 0 idle 0  read 449 MB wrote 30 MB avail 175
+173.00 user 51 sys 48 iowait 0 idle 0  read 451 MB wrote 30 MB avail 173
+174.77 user 42 sys 57 iowait 0 idle 0  read 454 MB wrote 30 MB avail 171
+176.45 user 31 sys 68 iowait 0 idle 0  read 456 MB wrote 30 MB avail 190
+177.94 user 33 sys 66 iowait 0 idle 0  read 460 MB wrote 31 MB avail 188
+179.61 user 45 sys 54 iowait 0 idle 0  read 467 MB wrote 31 MB avail 184
+181.40 user 35 sys 64 iowait 0 idle 0  read 473 MB wrote 31 MB avail 181
+183.36 user 36 sys 63 iowait 0 idle 0  read 476 MB wrote 32 MB avail 178
+185.08 user 44 sys 55 iowait 0 idle 0  read 478 MB wrote 32 MB avail 181
+186.96 user 45 sys 54 iowait 0 idle 0  read 481 MB wrote 32 MB avail 181
+188.78 user 39 sys 60 iowait 0 idle 0  read 483 MB wrote 33 MB avail 181
+190.20 user 41 sys 58 iowait 0 idle 0  read 484 MB wrote 33 MB avail 179
+191.84 user 33 sys 65 iowait 0 idle 0  read 485 MB wrote 34 MB avail 178
+193.47 user 39 sys 60 iowait 0 idle 0  read 489 MB wrote 34 MB avail 177
+195.05 user 46 sys 53 iowait 0 idle 0  read 491 MB wrote 34 MB avail 182
+196.46 user 43 sys 56 iowait 0 idle 0  read 492 MB wrote 34 MB avail 182
+198.02 user 35 sys 64 iowait 0 idle 0  read 493 MB wrote 34 MB avail 181
+200.23 user 39 sys 60 iowait 0 idle 0  read 497 MB wrote 34 MB avail 181
+203.41 user 47 sys 52 iowait 0 idle 0  read 498 MB wrote 34 MB avail 179
+205.93 user 38 sys 61 iowait 0 idle 0  read 498 MB wrote 34 MB avail 170
+207.86 user 44 sys 55 iowait 0 idle 0  read 499 MB wrote 34 MB avail 172
+MemAvailable:     168688 kB
+SwapFree:         693016 kB

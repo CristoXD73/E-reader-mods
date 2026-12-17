@@ -1,0 +1,6 @@
+#!/bin/sh
+# prepare-audible : close Audible and let Android turn the code it has really used into fast machine code (do this after using
+# new parts of the app). Runs in Android's background; prints the result. About 3-8 minutes in the simulator.
+cd "$(dirname "$0")/.." || exit 1
+bin/a9 'A=$(pm path com.audible.application | head -1 | cut -d: -f2); D=${A%/*}; am force-stop com.audible.application; sleep 2; echo "list: $(stat -c %s /data/misc/profiles/cur/0/com.audible.application/primary.prof) bytes"; ls -la $D/oat/arm | grep odex; setprop dalvik.vm.dex2oat-threads 2; rm -f /data/local/tmp/prep.done; (s=$(date +%s); cmd package compile -m speed-profile -f com.audible.application > /data/local/tmp/prep.log 2>&1; echo "took $(($(date +%s)-s)) s" >> /data/local/tmp/prep.log; ls -la $D/oat/arm >> /data/local/tmp/prep.log; sync; touch /data/local/tmp/prep.done) > /dev/null 2>&1 &'
+i=0; while [ $i -lt 110 ]; do sleep 5; i=$((i+1)); o=$(python3 bin/kobosim sh 'R=/proc/$(pidof zygote)/root/data/local/tmp; [ -f $R/prep.done ] && cat $R/prep.log'); [ -n "$o" ] && { echo "$o"; exit 0; }; done; echo "not finished after 10 minutes"

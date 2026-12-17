@@ -1,0 +1,14 @@
+#!/bin/bash
+# android-keyboard : give the simulator's virtual keyboard to the running Android, so bin/type and typing in the window work.
+# Kobo's reader claims the keyboard for itself (EVIOCGRAB) and keeps the claim while it is paused. Unplugging and plugging
+# the virtual keyboard makes a fresh one nobody has claimed; its device file is then added to Android's /dev/input.
+# Simulator only. Side effect: after Android stops, the reader does not see the power key until the simulator is restarted.
+cd "$(dirname "$0")/.."
+# (Android only notices files that are created there, not renamed ones, and opens them at once.)
+python3 bin/kobosim sh 'cd /sys/bus/virtio/drivers/virtio_input || exit 1; Z=$(pidof zygote | cut -d" " -f1); A=/proc/$Z/root/dev/input
+[ -n "$Z" ] || { echo "Android is not running"; exit 1; }
+[ -f /tmp/a9kbd ] && [ "$(cat /tmp/a9kbd)" = "$Z" ] && { echo "Keyboard is already connected."; exit 0; }
+V=""; for v in virtio*; do [ "$(cat $v/input/input*/name 2>/dev/null)" = "QEMU Virtio Keyboard" ] && V="$V $v"; done
+for v in $V; do for e in $v/input/input*/event*; do rm -f $A/$(basename $e); done; echo $v > unbind; echo $v > bind; sleep 1
+for e in $v/input/input*/event*; do n=$(basename $e); d=$(cat $e/dev); rm -f $A/$n; (umask 0; mknod $A/$n c ${d%:*} ${d#*:}); sleep 1; chown 0:1004 $A/$n; chmod 660 $A/$n; echo "$v is now $n"; done; done
+echo $Z > /tmp/a9kbd; ls -la $A'

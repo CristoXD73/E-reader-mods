@@ -1,0 +1,8 @@
+#!/bin/sh
+# open-time : close Audible, open it again, show which threads worked during the first 45 s and how long until its first real page
+cd "$(dirname "$0")/.." || exit 1
+python3 bin/kobosim push work/a9/tools/top /tmp/top >/dev/null
+bin/a9 'am force-stop com.audible.application; sleep 4; cut -d" " -f1-3 /proc/loadavg; (sleep 2; am start -n com.audible.application/.MainLauncher >/dev/null 2>&1) &' 
+N=$(python3 bin/kobosim sh 'chmod 755 /tmp/top; grep -ac "Displayed com.audible" /tmp/a9boot.log')
+python3 bin/kobosim sh "/tmp/top 45 ${1:-34}"
+python3 bin/kobosim sh 'grep -aE "Displayed com.audible|ANR in" /tmp/a9boot.log | tail -2 | cut -c1-140; a=$(pidof com.audible.application); echo "main $(cut -d" " -f14,15 /proc/$a/task/$a/stat)  app $(cut -d" " -f14,15 /proc/$a/stat)  page faults $(cut -d" " -f10,12 /proc/$a/stat)"; grep -E "VmRSS|VmSwap" /proc/$a/status | tr "\n" " "'

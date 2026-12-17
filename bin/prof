@@ -1,0 +1,9 @@
+#!/bin/sh
+# prof NAME SECONDS ACT-ARGS... : record what Audible does during one touch, and list where the time goes (build/NAME.trace)
+cd "$(dirname "$0")/.." || exit 1
+N=$1; S=$2; shift 2
+bin/a9 'touch /data/local/tmp/aud.trace; chmod 666 /data/local/tmp/aud.trace; am profile start --sampling 3000 com.audible.application /data/local/tmp/aud.trace' >/dev/null
+bin/act "$@" --max "$S"
+bin/a9 'am profile stop com.audible.application; sleep 5; cp /data/local/tmp/aud.trace /data/local/tmp/t1' >/dev/null
+python3 bin/kobosim sh 'cp /proc/$(pidof zygote)/root/data/local/tmp/t1 /tmp/t1; gzip -f /tmp/t1'
+python3 bin/kobosim pull /tmp/t1.gz build/$N.trace.gz >/dev/null && gunzip -f build/$N.trace.gz && python3 work/a9/tools/trace.py build/$N.trace 45 > build/$N.txt

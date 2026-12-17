@@ -1,0 +1,14 @@
+#!/bin/zsh
+# menustart NAME : what the user does. Power-on, real-Kobo memory, Kobo's menu, "Audible". Seconds from the tap until Audible is really visible -> build/ms-NAME.txt
+cd ${0:A:h}/..; K="python3 bin/kobosim"; w(){ local i=0; while [ $i -lt $1 ]; do i=$((i+1)); sleep 1; done; }
+[ "$2" = --now ] || { $=K sh '[ -f /tmp/a9boot.pid ] && kill $(cat /tmp/a9boot.pid); i=0; while [ -f /tmp/a9boot.pid ] && [ $i -lt 15 ]; do sleep 1; i=$((i+1)); done; sync' >/dev/null 2>&1
+$=K stop >/dev/null; $=K start >/dev/null; w 28; }
+$=K push work/a9/tools/hog /tmp/hog >/dev/null; $=K push work/a9/tools/speed /tmp/speed >/dev/null
+$=K sh 'chmod 755 /tmp/hog /tmp/speed; pidof hog >/dev/null || /tmp/hog 75 >/tmp/hog.log 2>&1 & sleep 1; /tmp/speed' > build/ms-$1.txt
+$=K tap 870 541 >/dev/null; w 2      # closes Kobo's "Critical Error" message if it is there (the X, never "Sign out")
+$=K tap 962 1392 >/dev/null; w 4; $=K screenshot build/ms-menu.png >/dev/null; $=K tap 778 803 >/dev/null; T=$(date +%s); n=0
+w 6; $=K sh '[ -f /tmp/start-android.log ] && echo yes' | grep -q yes || { $=K screenshot build/ms-menu.png >/dev/null; echo "the tap on Audible did not arrive, see build/ms-menu.png"; exit 1; }
+while [ $n -lt 45 ]; do n=$((n+1)); w 3; o=$($=K sh 'grep -ac "first picture from .com.audible.application/com.audible.application.MainNav" /tmp/a9boot.log 2>/dev/null' 2>/dev/null | tail -1); [ "$o" -ge 1 ] 2>/dev/null && break; done
+{ echo "visible $(( $(date +%s)-T )) s after the tap"
+$=K sh 'grep -a -B40 "first picture from .com.audible.application/com.audible.application.MainNav" /tmp/a9boot.log | grep -aE "^\[" | tail -1 | cut -c1-10; echo "Android ready $(grep -a boot_completed=1 /tmp/a9boot.log | cut -c1-10)"; grep "Memory free" /tmp/start-android.log; grep -acE "ANR in|FATAL" /tmp/a9boot.log; /tmp/speed'; } >> build/ms-$1.txt
+cat build/ms-$1.txt

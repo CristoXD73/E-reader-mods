@@ -1,0 +1,9 @@
+#!/bin/sh
+# launchbench NAME : power-off start with real-Kobo memory, then open Audible 4 times; seconds from "start" to its first real picture. Result: build/lb-NAME.txt
+cd "$(dirname "$0")/.." || exit 1
+(HOG=${HOG:-75} bin/coldtest; for n in 1 2 3 4; do bin/launchprof x; i=0; while [ $i -lt 15 ]; do i=$((i+1)); sleep 1; done; done) > build/lb-$1.txt 2>&1
+python3 - "$1" <<'P'
+import re,sys
+t=open(f'build/lb-{sys.argv[1]}.txt').read(); a=[float(x) for x in re.findall(r'\[ *([\d.]+)\] I/ActivityManager: START u0',t)]; b=[float(x) for x in re.findall(r'first picture seen at \[ *([\d.]+)',t)]; s=re.search(r'SEEN ([\d.]+)',t)
+print(f"{sys.argv[1]}: after power-off {s and s[1]} s; opening again:",' '.join(f'{y-x:.0f}' for x,y in zip(a,b)),'s')
+P
