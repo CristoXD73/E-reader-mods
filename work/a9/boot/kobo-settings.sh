@@ -6,6 +6,22 @@
 # Wait until Android has finished starting: asking for the settings service before it exists makes the
 # `cmd` helper crash (and each crash runs a slow crash dump while Android is still starting).
 until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done
+# Once per Android storage, at its very first start (the installer's storage is empty): switch off what cannot work here. The wallpaper needs a graphics chip
+# and would crash System UI again and again; LineageOS usage reports and the temporary-file clean-up only cost time. Android keeps this from then on.
+FIRST=; if [ ! -f /data/kobo/setup-done ]; then FIRST=1
+  for c in com.android.systemui/.ImageWallpaper com.android.launcher3 org.lineageos.lineageparts/.lineagestats.ReportingServiceManager org.lineageos.lineageparts/.lineagestats.StatsUploadJobService com.android.packageinstaller/.TemporaryFileManager; do
+    pm disable "$c" 2>&1 | head -n 1 | sed 's/^/kobo-settings: /'; done
+  mkdir -p /data/kobo && touch /data/kobo/setup-done
+fi
+# Apps the installer left (start-android.sh moved them here): install them before the app to open, which may be one of them. Each file goes once it is in.
+# One that Android refuses is renamed .failed, so it is not tried at every start.
+for f in /data/kobo/install/*.apk; do [ -f "$f" ] || continue; n=0
+  until r=$(pm install -r "$f" 2>&1); echo "$r" | grep -q Success || [ $n -ge 2 ]; do sleep 10; n=$((n+1)); done
+  echo "kobo-settings: installing ${f##*/}: $(echo "$r" | tail -n 1)"; echo "$r" | grep -q Success && rm -f "$f" || mv "$f" "$f.failed"; done
+# The very first start ends here: Android stops and start-android.sh starts it again at once. In that start System UI waits until Audible is up ("late"),
+# as at every later start; in this one it could not, and with Audible's own first start on top it stalled ("System UI isn't responding").
+# Android writes the switched-off parts down about 10 s after the change: wait for that.
+if [ -n "$FIRST" ]; then sleep 15; touch /data/kobo/restart; sync; echo "kobo-settings: Android is set up, it starts again"; kill $(pidof a9boot); sleep 600; fi
 # First open the app named in android.conf (prop kobo.open): every second counts. Right after the start Android says it "does not exist" until its storage
 # is unlocked. The settings below are kept from the start before, so they can wait until the app is up.
 A=$(getprop kobo.open); n=0

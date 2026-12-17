@@ -1,0 +1,21 @@
+#!/bin/sh
+# make-release : builds the files for a GitHub release in build/release/ (nothing is uploaded, nothing goes on a Kobo).
+#   Kobo-Android-files.zip   .adds/android9 (programs, system9.img, an EMPTY data9.img: no account, no Audible) and .adds/nm/audible
+#   install-windows.bat, install-linux.sh, install-mac.zip (holds install-mac.command; a zip keeps it double-clickable)
+# The Audible app is not in it: the installers ask for the person's own .apk. Needs: brew install e2fsprogs
+cd "$(dirname "$0")/.." || exit 1; B=work/a9/boot; O=build/release; S=$O/stage; A=$S/.adds/android9; E2=/opt/homebrew/opt/e2fsprogs/sbin
+rm -rf $O; mkdir -p $A $S/.adds/nm || exit 1
+L="a9boot a9screen a9touch android.conf start-android.sh headphones.sh zram.sh kobosound-bt $(awk '$1=="copy"{print $3} $1=="bind"{print $2}' $B/android.conf | grep -v / | sort -u | tr '\n' ' ')"
+for f in $L; do cp $B/$f $A/$f || { echo "MISSING $f"; exit 1; }; done
+# the system image with two small changes: Ethernet service looks after wlan0; no waiting for a wallpaper at the start (as bin/make-kobo-package)
+cp -c work/a9/slim/system9.img $A/system9.img && { printf wlan0 | dd of=$A/system9.img bs=1 seek=$((0x29eec24)) conv=notrunc; printf '\0\0\0\0' | dd of=$A/system9.img bs=1 seek=$((0x4668f00)) conv=notrunc; } 2>/dev/null || exit 1
+# Android's storage, new and empty: Android fills it at its first start. No orphan_file: the Kobo's kernel (4.9) would only read such a disk.
+$E2/mke2fs -q -t ext4 -O ^orphan_file,^metadata_csum -m 0 -L data -E root_owner=0:0 -F $A/data9.img 1G || exit 1
+cp $B/audible.nm $S/.adds/nm/audible
+(cd $A && shasum -a 256 $L system9.img > files.sha256)
+(cd $S && COPYFILE_DISABLE=1 zip -q -r -X ../Kobo-Android-files.zip .adds) || exit 1
+sed 's/$/\r/' release/install-windows.bat > $O/install-windows.bat           # Windows' cmd wants CR LF line ends
+cp release/install-linux.sh $O/install-linux.sh; chmod 755 release/install-mac.command $O/install-linux.sh
+(cd release && COPYFILE_DISABLE=1 zip -q -X ../$O/install-mac.zip install-mac.command)
+cp release/README.md $O/release-notes.md 2>/dev/null
+rm -rf $S; ls -la $O

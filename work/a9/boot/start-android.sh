@@ -27,9 +27,17 @@ PAUSE=; [ "$1" = --pause ] && PAUSE=1
 # The menu that started this belongs to the reader, which is closed below: from here on run on our own, or we would be closed with it
 # The menu is quiet when this ends well and shows the last message when it does not. The very first start makes the swap file (13 seconds with nothing to see): say so.
 if [ -z "$A9_OWN" ]; then R=0; [ -f /.a9swap ] || [ "$1" = --close ] || R=1
-    [ $R = 1 ] && say "First start: 15 seconds longer. Please wait." || say "Starting Android."
+    if ls "$D"/install/[!.]*.apk >/dev/null 2>&1; then R=1; say "First start: Android sets itself up, installs Audible and starts once more. About 5 to 10 minutes, once. Please wait."
+    else [ $R = 1 ] && say "First start: 15 seconds longer. Please wait." || say "Starting Android."; fi
     export A9_OWN=1; setsid sh "$D/$(basename "$0")" "$@" </dev/null >/dev/null 2>&1 & exit $R; fi
 trap '' HUP PIPE; echo $$ > $BUSY
+# The installer (install-windows, -mac, -linux) leaves the app to install (Audible) in install/: move it into Android's own storage. kobo-settings.sh installs it
+# at this start and deletes it then. A file that does not fit stays where it is.
+INST=; if ls "$D"/install/[!.]*.apk >/dev/null 2>&1; then M=/tmp/a9data; mkdir -p $M; INST=1
+    if mount -o loop,noatime "$D/data9.img" $M; then mkdir -p $M/kobo/install
+        for f in "$D"/install/[!.]*.apk; do cp "$f" $M/kobo/install/ && sync && rm -f "$f" && say "To install: ${f##*/}" || { rm -f "$M/kobo/install/${f##*/}"; say "No room for ${f##*/} in Android's storage"; }; done
+        sync; umount $M; else say "Could not open Android's storage to install the apps in install/"; fi
+fi
 waitwifi 15
 # The Kobo's processor saves power by default (governor "interactive"). Full speed for the N seconds of a start or a waking up, then back to what it was.
 fast() { for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -w $g ] || return; o=$(cat $g); [ "$o" = performance ] && continue; echo performance > $g; ( sleep $1; echo $o > $g ) & done; } 2>/dev/null
@@ -85,5 +93,9 @@ rm -f "$D/last-start.log" "$D/last-android.log.gz"
           if [ ! -d /sim ] || [ -S /tmp/audio.a2dp_ctrl ]; then /tmp/kobosound-bt </dev/null >/dev/null 2>>$L & sh "$D/headphones.sh" watch </dev/null >/dev/null 2>&1 & HP=$!; fi
       fi; done
   ip rule del from all lookup main pref 5000 2>/dev/null; killall kobosound-bt 2>/dev/null; [ -n "$HP" ] && { kill $HP 2>/dev/null; sh "$D/headphones.sh" off; }; killall -CONT dhcpcd 2>/dev/null; sh "$D/zram.sh" off; [ -n "$NAP" ] && swapoff $SWAP; say "Android stopped."
-  savelog; [ -z "$PAUSE" ] && restart ) </dev/null >/dev/null 2>&1 &
+  savelog
+  # The first start after an install ends by itself once Android is set up and the apps are in (kobo-settings.sh leaves kobo/restart): start again.
+  if [ -n "$INST" ] && [ -n "$PAUSE" ] && mount -o loop,noatime "$D/data9.img" $M 2>/dev/null; then F=; [ -f $M/kobo/restart ] && F=1 && rm -f $M/kobo/restart; sync; umount $M
+      [ -n "$F" ] && { say "Android is set up: starting it again."; rm -f $BUSY; A9_OWN= setsid sh "$D/start-android.sh" </dev/null >/dev/null 2>&1 & exit 0; }; fi
+  [ -z "$PAUSE" ] && restart ) </dev/null >/dev/null 2>&1 &
 exit 0

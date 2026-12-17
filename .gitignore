@@ -87,3 +87,8 @@ kobo-android-check.txt
 *.log
 .DS_Store
 ._*
+
+# release: the installers (bin/make-release builds the release files into build/, which stays out)
+!/release/install-windows.bat
+!/release/install-mac.command
+!/bin/make-release
