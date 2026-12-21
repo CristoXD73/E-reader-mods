@@ -1,0 +1,33 @@
+#!/bin/sh
+# a9ts start | stop | status | up | ip : the dev link from any network, through Tailscale (an encrypted private network between this Kobo and its
+# owner's Mac; both dial out to it, so no router settings). Tailscale's own Linux programs (pkgs.tailscale.com, checked against its published
+# checksum) in /usr/local/a9ts; this Kobo's Tailscale identity in /.a9ts, root's alone. Runs with no network card of its own ("userspace
+# networking"): it changes no routing or firewall rules, so it cannot get in the way of the reader or Android. What comes in for this Kobo goes to
+# its own ports: the SSH server of a9ssh on 2222, key only. Started with a9ssh (99-a9ssh.rules); started again 5 s after it ever stops.
+# "up" joins the owner's Tailscale account: it prints a link the owner opens and approves. To remove: a9ts stop; rm -r /usr/local/a9ts /.a9ts
+# and the a9ts lines in /lib/udev/rules.d/99-a9ssh.rules.
+B=/usr/local/a9ts; S=/.a9ts; P=/tmp/a9ts.pid; D=/tmp/a9tsd.pid; L=/tmp/a9ts.log; K=/tmp/a9ts.sock; U=/tmp/a9ts-up.log
+alive(){ [ -f $P ] && kill -0 "$(cat $P)" 2>/dev/null; }
+ts(){ $B/tailscale --socket=$K "$@"; }
+case $1 in
+start) alive && exit 0; [ -x $B/tailscaled ] || exit 1
+    (setsid sh "$0" keep </dev/null >/dev/null 2>&1 &);;
+keep) echo $$ > $P; mkdir -p $S; chmod 700 $S
+    while :; do [ -f $L ] && [ $(wc -c < $L) -gt 200000 ] && mv -f $L $L.old
+        echo "$(date) starting" >> $L
+        # small: the Kobo has 438 MB and Android needs most of it; first to go if memory runs out (it comes back 5 s later)
+        GOMEMLIMIT=40MiB GOGC=50 $B/tailscaled --tun=userspace-networking --statedir=$S --socket=$K --port=41641 --no-logs-no-support >> $L 2>&1 &
+        echo $! > $D; echo 500 > /proc/$!/oom_score_adj 2>/dev/null; wait $!; rm -f $D; sleep 5; done;;
+stop) alive && kill "$(cat $P)"; [ -f $D ] && kill "$(cat $D)" 2>/dev/null; rm -f $P $D;;
+status) alive && echo "running" || echo "not running";;
+ip) ts ip -4 2>/dev/null;;
+up) alive || { sh "$0" start; sleep 4; }
+    ts ip -4 2>/dev/null && exit 0                                                         # already joined
+    rm -f $U; (setsid $B/tailscale --socket=$K up --hostname="${2:-kobo}" --accept-dns=false --accept-routes=false --timeout=0 </dev/null >$U 2>&1 &)
+    i=0; while [ $i -lt 30 ]; do sleep 1; i=$((i+1))
+        grep -o 'https://login.tailscale.com/[^ ]*' $U 2>/dev/null && exit 0                  # the owner opens this once, signed in, and approves
+        ts ip -4 2>/dev/null && exit 0; done
+    cat $U; exit 1;;
+*) echo "a9ts start | stop | status | up [NAME] | ip"; exit 1;;
+esac
+exit 0

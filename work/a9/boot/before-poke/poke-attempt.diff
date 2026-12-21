@@ -1,0 +1,21 @@
+191c191,208
+< static void putback(void){ if(nap) return; showpic(shotfd); for(int i=nfrz-1;i>=0;i--) kill(frz[i],SIGCONT); }
+---
+> /* Kobo's reader falls asleep when nobody has touched it for its auto-sleep time (5 minutes unless set otherwise). While Android runs it is paused and hears
+>  * no touches, so after a longer listen its time was up the moment it came back, and it fell asleep at once (real Kobo, 16 Dec). So just before it goes on, it
+>  * finds a light tap waiting on the panel, on an empty spot of its status bar between the clock and the light icon: that counts as being used. Android never
+>  * sees it: a9touch throws away everything from the nap when it wakes. Real panel: multitouch protocol A, as cyttsp5 sends it; simulator: slots. */
+> static int bit(int fd,int type,int code){ unsigned long b[(KEY_MAX+8*sizeof(long))/(8*sizeof(long))]={0}; return ioctl(fd,EVIOCGBIT(type,sizeof b),b)>=0&&(b[code/(8*sizeof(long))]>>(code%(8*sizeof(long)))&1); }
+> static void poke(void){ int fd=-1,slots=0; for(int i=0;i<nev&&fd<0;i++) if(bit(evfd[i],EV_ABS,ABS_MT_POSITION_X)){ char f[40]; snprintf(f,sizeof f,"/proc/self/fd/%d",evfd[i]); fd=open(f,O_WRONLY|O_CLOEXEC); slots=bit(evfd[i],EV_ABS,ABS_MT_SLOT); }
+>     if(fd<0){ say("poke: no panel to write to"); return; } struct input_event v[20]; int n=0; int rx=60,ry=1071-330;      /* the panel is turned: its x is the screen's y */
+> #define E(t,c,x) do{ memset(&v[n],0,sizeof v[n]); v[n].type=t; v[n].code=c; v[n].value=x; n++; }while(0)
+>     if(slots){ E(EV_ABS,ABS_MT_SLOT,0); E(EV_ABS,ABS_MT_TRACKING_ID,9000+(int)(now()*10)%1000); E(EV_ABS,ABS_MT_POSITION_X,rx^1); E(EV_ABS,ABS_MT_POSITION_Y,ry^1); E(EV_ABS,ABS_MT_POSITION_X,rx); E(EV_ABS,ABS_MT_POSITION_Y,ry);
+>         E(EV_KEY,BTN_TOUCH,1); E(EV_KEY,BTN_TOOL_FINGER,1); E(EV_SYN,SYN_REPORT,0); }
+>     else{ E(EV_KEY,BTN_TOOL_FINGER,1); E(EV_KEY,BTN_TOUCH,1); E(EV_ABS,ABS_MT_TRACKING_ID,0); E(EV_ABS,ABS_MT_DISTANCE,0); E(EV_ABS,ABS_MT_POSITION_X,rx); E(EV_ABS,ABS_MT_POSITION_Y,ry); E(EV_ABS,ABS_MT_PRESSURE,1);
+>         E(EV_ABS,ABS_X,rx); E(EV_ABS,ABS_Y,ry); E(EV_ABS,ABS_PRESSURE,1024); E(EV_ABS,ABS_MT_TOUCH_MAJOR,0); E(EV_ABS,ABS_MT_TOUCH_MINOR,0); E(EV_ABS,ABS_MT_ORIENTATION,0); E(EV_SYN,SYN_MT_REPORT,0); E(EV_SYN,SYN_REPORT,0); }
+>     int ok=write(fd,v,n*sizeof *v)==(ssize_t)(n*sizeof *v); usleep(60000); n=0;
+>     if(slots){ E(EV_ABS,ABS_MT_SLOT,0); E(EV_ABS,ABS_MT_TRACKING_ID,-1); E(EV_KEY,BTN_TOUCH,0); E(EV_KEY,BTN_TOOL_FINGER,0); E(EV_SYN,SYN_REPORT,0); }
+>     else{ E(EV_ABS,ABS_X,rx); E(EV_ABS,ABS_Y,ry); E(EV_ABS,ABS_PRESSURE,0); E(EV_KEY,BTN_TOUCH,0); E(EV_SYN,SYN_REPORT,0); E(EV_KEY,BTN_TOOL_FINGER,0); E(EV_SYN,SYN_REPORT,0); }
+> #undef E
+>     ok=ok&&write(fd,v,n*sizeof *v)==(ssize_t)(n*sizeof *v); close(fd); if(!ok) say("poke: %s",strerror(errno)); }
+> static void putback(void){ if(nap) return; showpic(shotfd); poke(); for(int i=nfrz-1;i>=0;i--) kill(frz[i],SIGCONT); }

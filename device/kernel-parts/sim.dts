@@ -364,7 +364,7 @@
 		serial0 = "/pl011@9000000";
 	};
 
-	chosen { bootargs = "console=ttyS0,921600n1 initcall_blacklist=BTIF_init,watchdog_feeder_init sim.time=1797476244 sim.noui"; linux,initrd-start = <0x4a000000>; linux,initrd-end = <0x4aa7a098>; };
+	chosen { bootargs = "console=ttyS0,921600n1 initcall_blacklist=BTIF_init,watchdog_feeder_init sim.time=1797560705"; linux,initrd-start = <0x4a000000>; linux,initrd-end = <0x4aa7ad8b>; };
 	reserved-memory {
 		#address-cells = <2>; #size-cells = <2>; ranges;
 		a@43000000 { reg = <0 0x43000000 0 0x30000>; no-map; };

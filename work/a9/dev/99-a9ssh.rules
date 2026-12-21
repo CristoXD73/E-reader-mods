@@ -1,0 +1,6 @@
+# a9ssh: the dev link over Wi-Fi (kobo-android/work/a9/dev). Starts the key-only SSH server at every start of the Kobo and when Wi-Fi comes up. To stop that: delete this file.
+KERNEL=="11211000.usb", ACTION!="remove", RUN+="/usr/local/a9dev/a9ssh start"
+SUBSYSTEM=="net", KERNEL=="wlan0", ACTION=="add", RUN+="/usr/local/a9dev/a9ssh start"
+# a9ts: the same link from any network, through Tailscale (installed by bin/kobo tailscale-setup; nothing happens while it is not there)
+KERNEL=="11211000.usb", ACTION!="remove", RUN+="/usr/local/a9dev/a9ts start"
+SUBSYSTEM=="net", KERNEL=="wlan0", ACTION=="add", RUN+="/usr/local/a9dev/a9ts start"

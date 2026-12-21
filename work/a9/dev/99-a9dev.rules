@@ -1,0 +1,2 @@
+# a9dev: the dev link to the Mac (kobo-android/work/a9/dev). Starts it at every start of the Kobo and whenever the cable goes in. To stop that: delete this file.
+KERNEL=="11211000.usb", ACTION!="remove", RUN+="/usr/local/a9dev/a9dev on"

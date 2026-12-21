@@ -1,0 +1,1 @@
+/dev/block/data /data ext4 noatime,nosuid,nodev wait

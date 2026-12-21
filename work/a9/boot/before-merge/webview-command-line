@@ -1,0 +1,1 @@
+_ --use-gl=disabled --disable-gpu --disable-gpu-compositing --disable-accelerated-video-decode --disable-accelerated-2d-canvas --disable-webgl

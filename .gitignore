@@ -18,6 +18,12 @@
 !*.json
 !*.plist
 !*.rc
+!*.nm
+!*.rules
+!*.m
+!*.js
+!*.diff
+!*.before-hostext
 # scripts without an ending (bin/ and the simulator's own files)
 !/bin/a9
 !/bin/act
@@ -56,6 +62,16 @@
 !/work/a9/nap/bin/k
 !/work/a9/nap/bin/kobosim
 !/work/a9/nap/bin/zc
+!/work/a9/dev/a9ssh
+!/work/a9/dev/a9ts
+!/work/a9/dev/sshd_config
+!/work/a9/kit/bcp
+!/work/a9/kit/menu
+!/work/probe/menu
+!/work/rk/blacklist
+!/kobo-sim-android/guest/links
+!fstab.kobo
+!webview-command-line
 
 # NEVER, whatever the rules above say:
 # disk images (one is signed in to Audible), downloads, other companies' software, build output
@@ -63,21 +79,50 @@
 !/device/kernel-parts/
 /device/kernel-parts/*.ko
 /apk/
-/build/
+/build/*
+!/build/bench3.sh
+!/build/idlewatch.sh
+!/build/klog.py
+!/build/kt.sh
+!/build/state.sh
 /kobo-sim-android/build/rd/
 # disassembly listings of Android libraries (not your code)
 /work/a9/ks/ks.s
 /work/a9/lib/gui.s
 /work/v/
-/work/ks/
+# the kernel source stays out; the USB headphone driver and two small files of the simulator's driver are your own
+/work/ks/*
+!/work/ks/usb/
+!/work/ks/mod/
+/work/ks/mod/*
+!/work/ks/mod/w_main-nonet.c
+!/work/ks/mod/sz.c
 /work/a9/dl/
-/work/a9/work/
+/work/a9/work/*
+!/work/a9/work/ls.py
+!/work/a9/work/unpack.py
+# the GBA player: mGBA's own source, what is built from it, and the games
+/work/gba/dl/
+/work/gba/build/
+/work/gba/games/
+*.gba
+*.gbc
+*.gb
+*.sav
+# Chromium and Tailscale as downloaded
+/work/chromium/
+/work/tailscale/
 /cobalt/release/
 /cobalt/kobo
 # backups of the Kobo: they hold its login
 /kobo-backup*/
 Kobo eReader.conf
 *.sqlite
+# keys: chess.apk is signed with work/chess/key.pem
+*.pem
+*.key
+id_*
+authorized_keys
 # personal: pictures, books, the real Kobo's report, logs
 /her-pictures/
 *.png

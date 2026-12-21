@@ -1,0 +1,19 @@
+#!/bin/sh
+# a9ssh start | stop | status : the dev link over Wi-Fi. Keeps Kobo's own SSH server running with the settings in /.a9ssh (key only,
+# port 2222); bin/kobo uses it when there is no cable ("a9dev serve -" through it). Started at every start of the Kobo and when Wi-Fi comes up
+# (/lib/udev/rules.d/99-a9ssh.rules). If the server ever stops, it is started again 5 s later. To remove: delete that rule file.
+S=/.a9ssh; P=/tmp/a9ssh.pid; L=/tmp/a9ssh.log
+alive(){ [ -f $P ] && kill -0 "$(cat $P)" 2>/dev/null; }
+case $1 in
+start) alive && exit 0; [ -f $S/sshd_config ] && [ -f $S/host_ed25519 ] && [ -f $S/authorized_keys ] || exit 1
+    (setsid sh "$0" keep </dev/null >/dev/null 2>&1 &);;
+keep) echo $$ > $P
+    mkdir -p /var/empty /dev/pts; chmod 755 /var/empty                                    # what sshd needs, as Kobo's own /etc/init.d/ssh makes it
+    grep -q '^sshd:' /etc/group || addgroup -g 999 sshd 2>/dev/null
+    while :; do [ -f $L ] && [ $(wc -c < $L) -gt 200000 ] && mv -f $L $L.old
+        echo "$(date) starting" >> $L; /usr/sbin/sshd -D -e -f $S/sshd_config >> $L 2>&1; sleep 5; done;;
+stop) alive && kill "$(cat $P)"; [ -f /tmp/a9sshd.pid ] && kill "$(cat /tmp/a9sshd.pid)" 2>/dev/null; rm -f $P;;
+status) alive && echo "running" || echo "not running";;
+*) echo "a9ssh start | stop | status"; exit 1;;
+esac
+exit 0

@@ -116,7 +116,8 @@ final class DeviceView: NSView {
         }
     }
 
-    func begin() { timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.refresh() }; registerForDraggedTypes([.fileURL]) }
+    func begin() { timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true)   // 20 grabs a second: faster than the panel's quickest update (A2, about 8 a second)
+                    { [weak self] _ in self?.refresh() }; registerForDraggedTypes([.fileURL]) }
     private var pending = false
     func refresh() {
         if pending { return }; pending = true

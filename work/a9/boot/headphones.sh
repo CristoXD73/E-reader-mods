@@ -1,5 +1,5 @@
 #!/bin/sh
-# headphones.sh watch | off | list : Bluetooth headphones for Audible, while Kobo's reader is paused.
+# headphones.sh watch | off | list : Bluetooth headphones for Audible (or a GBA game: WHILE=file to watch instead of a9boot.pid), while Kobo's reader is paused.
 # Kobo's Bluetooth service (mtkbtd, "com.kobo.mtk.bluedroid") is a program of its own and takes these commands over D-Bus; the names and their order come from the
 # service itself and from kobo.koplugin's notes. Pairing new headphones is done once, in Kobo's own Bluetooth menu. This only switches on and connects what is paired.
 # NEVER load the radio's drivers here: if anything but Kobo's reader does that, the first power-on crashes the Kobo. No /dev/stpbt = the reader has not done it yet.
@@ -21,7 +21,7 @@ on(){ [ -e /dev/stpbt ] || { say "Bluetooth has not been used since the Kobo was
 case $1 in
 list) list;;
 off) [ -f $MINE ] && { rm -f $MINE; running && { power false; d 8000 --dest=$S / com.kobo.bluetooth.BluedroidManager1.Off >/dev/null; say "Bluetooth switched off again"; }; };;   # only if it was switched on here
-watch) on || exit 1; was=; try=0; while [ -f /tmp/a9boot.pid ] || [ $try -lt 4 ]; do
+watch) on || exit 1; was=; try=0; while [ -f ${WHILE:-/tmp/a9boot.pid} ] || [ $try -lt 4 ]; do
         l=$(list); if [ -z "$l" ]; then [ "$was" = none ] || say "none are paired: pair them once in Kobo's own Bluetooth menu"; was=none; try=$((try+1)); sleep 20; continue; fi
         if echo "$l" | grep -q '^[^ ]* yes'; then [ "$was" = yes ] || say "connected"; was=yes; try=0; sleep 20; continue; fi
         [ "$was" = yes ] && say "the connection is gone"; was=no; try=$((try+1))

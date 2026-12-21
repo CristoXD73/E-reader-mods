@@ -49,6 +49,12 @@ if [ ! -d /sim ] || [ -S /tmp/audio.a2dp_ctrl ]; then    # sound to the Bluetoot
     sh "$D/headphones.sh" watch </dev/null >/dev/null 2>&1 & HP=$!
     sleep 1
 fi
+# USB headphones in the USB-C port (usbaudio.sh, a9usb.ko): the port becomes a host while nothing powers it. Not in the simulator: it has no such port.
+[ -d /sim ] || [ ! -f "$D/usbaudio.ok" ] || { sh "$D/usbaudio.sh" watch </dev/null >/dev/null 2>&1 & UA=$!; }
+usbaudio_off() { [ -n "$UA" ] && { kill $UA 2>/dev/null; sh "$D/usbaudio.sh" off; UA=; }; }
+# Android's network program (netd) puts its own routing rules in place of the Kobo's and leaves them when it stops: then nothing on the Kobo reaches
+# the network (the reader, the Wi-Fi link). Once Android is gone: back to the Kobo's own rules.
+kobo_rules() { for p in $(ip rule | cut -d: -f1 | grep -v '^0$'); do ip rule del pref $p 2>/dev/null; done; ip rule add pref 32766 from all lookup main 2>/dev/null; ip rule add pref 32767 from all lookup default 2>/dev/null; }
 # With a swap file the reader need not be closed: it is paused and its memory moves to the storage. Then Android can nap, and the reader is back at once.
 # The file is on the Kobo's own system part (729 MB free), not on the part that a computer sees over USB. Without room for it: as before, close the reader.
 SWAP=/.a9swap; NAP=
@@ -69,14 +75,14 @@ say "Memory free: $(awk "/MemAvailable/{print int(\$2/1024)}" /proc/meminfo) MB"
 # (When a computer has the storage, $D is not there and nothing is written.)
 savelog() { [ -f "$D/a9boot" ] || return; cp $L "$D/last-start.log"; tail -c 3000000 /tmp/a9boot.log | nice -n 15 gzip > "$D/last-android.new" && mv "$D/last-android.new" "$D/last-android.log.gz"; sync; } 2>/dev/null
 rm -f "$D/last-start.log" "$D/last-android.log.gz"
-"$D/a9boot" "$D" || { savelog; killall -CONT dhcpcd 2>/dev/null; killall kobosound-bt 2>/dev/null; [ -n "$HP" ] && { kill $HP 2>/dev/null; sh "$D/headphones.sh" off; }; say "Android did not start."; killall -CONT nickel sickel 2>/dev/null; [ -n "$NAP" ] && { sh "$D/zram.sh" off; swapoff $SWAP; }; [ -z "$PAUSE" ] && { restart; }; exit 1; }
+"$D/a9boot" "$D" || { savelog; killall -CONT dhcpcd 2>/dev/null; killall kobosound-bt 2>/dev/null; [ -n "$HP" ] && { kill $HP 2>/dev/null; sh "$D/headphones.sh" off; }; usbaudio_off; kobo_rules; say "Android did not start."; killall -CONT nickel sickel 2>/dev/null; [ -n "$NAP" ] && { sh "$D/zram.sh" off; swapoff $SWAP; }; [ -z "$PAUSE" ] && { restart; }; exit 1; }
 # a9boot writes its number a moment after it returns: wait for that first, or this would tidy up while Android is still starting
 ( i=0; while [ ! -f /tmp/a9boot.pid ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done
   ( i=0; while [ $i -lt 12 ]; do i=$((i+1)); sleep 20; [ -f /tmp/a9boot.pid ] && [ "$(cat /tmp/a9boot.state)" != nap ] || break; savelog; done ) &
   # The paused reader has not been touched for longest, so it is what Linux moves to the storage first. After that, compressed memory for Android itself.
   [ -n "$NAP" ] && { i=0; while [ $(awk '/SwapTotal/{t=$2} /SwapFree/{print int((t-$2)/1024)}' /proc/meminfo) -lt 50 ] && [ $i -lt 45 ] && [ -f /tmp/a9boot.pid ]; do sleep 1; i=$((i+1)); done; sh "$D/zram.sh" >> $L 2>&1; }
   S=awake; P=; while [ -f /tmp/a9boot.pid ]; do sleep 1; n=$(cat /tmp/a9boot.state 2>/dev/null); [ "$n" = "$S" ] && continue; S=$n
-      if [ "$n" = nap ]; then say "Android naps."; killall kobosound-bt 2>/dev/null; [ -n "$HP" ] && { kill $HP 2>/dev/null; sh "$D/headphones.sh" off & }; killall -CONT dhcpcd 2>/dev/null
+      if [ "$n" = nap ]; then say "Android naps."; killall kobosound-bt 2>/dev/null; [ -n "$HP" ] && { kill $HP 2>/dev/null; sh "$D/headphones.sh" off & }; usbaudio_off; killall -CONT dhcpcd 2>/dev/null
           ip rule add from all lookup main pref 5000 2>/dev/null               # Android's network rules stay; this puts the Kobo's own in front of them
           # Android took the Kobo's address away. Kobo's network program notices when it goes on, gives everything up and stays there: Wi-Fi is on, but the
           # reader has no internet ("no internet connection" in Discover). So it has to log in again (dhcpcd -n), until there is a way out.
@@ -91,8 +97,9 @@ rm -f "$D/last-start.log" "$D/last-android.log.gz"
           ip -4 addr flush dev $N 2>/dev/null                                 # Android slept through the change: without its address it asks for a new one at once and is online again
           sh "$D/zram.sh" >> $L 2>&1
           if [ ! -d /sim ] || [ -S /tmp/audio.a2dp_ctrl ]; then /tmp/kobosound-bt </dev/null >/dev/null 2>>$L & sh "$D/headphones.sh" watch </dev/null >/dev/null 2>&1 & HP=$!; fi
+          [ -d /sim ] || [ ! -f "$D/usbaudio.ok" ] || { sh "$D/usbaudio.sh" watch </dev/null >/dev/null 2>&1 & UA=$!; }
       fi; done
-  ip rule del from all lookup main pref 5000 2>/dev/null; killall kobosound-bt 2>/dev/null; [ -n "$HP" ] && { kill $HP 2>/dev/null; sh "$D/headphones.sh" off; }; killall -CONT dhcpcd 2>/dev/null; sh "$D/zram.sh" off; [ -n "$NAP" ] && swapoff $SWAP; say "Android stopped."
+  kobo_rules; killall kobosound-bt 2>/dev/null; [ -n "$HP" ] && { kill $HP 2>/dev/null; sh "$D/headphones.sh" off; }; usbaudio_off; killall -CONT dhcpcd 2>/dev/null; sh "$D/zram.sh" off; [ -n "$NAP" ] && swapoff $SWAP; say "Android stopped."
   savelog
   # The first start after an install ends by itself once Android is set up and the apps are in (kobo-settings.sh leaves kobo/restart): start again.
   if [ -n "$INST" ] && [ -n "$PAUSE" ] && mount -o loop,noatime "$D/data9.img" $M 2>/dev/null; then F=; [ -f $M/kobo/restart ] && F=1 && rm -f $M/kobo/restart; sync; umount $M

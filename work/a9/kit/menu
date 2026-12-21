@@ -1,0 +1,3 @@
+# Android 9 hello test. Delete this file to remove the buttons.
+menu_item :main :Android hello  :cmd_spawn  :quiet:/bin/sh /mnt/onboard/.adds/android9/start.sh
+menu_item :main :Android result :cmd_output :5000:/bin/sh /mnt/onboard/.adds/android9/show.sh

@@ -8,4 +8,4 @@ $Z ld.lld -pie -z max-page-size=4096 --hash-style=both --allow-shlib-undefined -
 [ -f kobosound.c ] && $Z cc -target arm-linux-musleabihf -mcpu=cortex_a7 -static -Os -s -o kobosound kobosound.c
 ls -la kobocodec audio.primary.default.so kobosound
 # the real Kobo's version: ordinary Linux program (glibc 2.17 or newer). libpthread must be loaded first: Kobo's Bluetooth driver uses it without saying so
-[ -f kobosound-bt.c ] && $Z cc -target arm-linux-gnueabihf.2.17 -mcpu=cortex_a7 -O2 -s -Wl,--no-as-needed -o kobosound-bt kobosound-bt.c -lpthread -ldl && ls -la kobosound-bt
+[ -f kobosound-bt.c ] && $Z cc -target arm-linux-gnueabihf.2.17 -mcpu=cortex_a7 -O2 -s -Wl,--no-as-needed -o kobosound-bt kobosound-bt.c -lpthread -ldl -lm && ls -la kobosound-bt

@@ -13,11 +13,18 @@ On the Kobo: menu > "Dev link" switches the link on (work/a9/dev/a9dev.c). Then 
   kobo android start|stop|restart|nap|wake|state
   kobo deploy [FILE...]          put changed files from work/a9/boot onto the Kobo and restart Android (--no-restart: just copy; --check: only say which differ)
   kobo install                   put the link and its menu button on a Kobo that is plugged in as a USB disk
+  kobo link-update               put a newly built helper (work/a9/dev/a9dev) on the Kobo (storage, system, memory)
   kobo off                       switch the link off on the Kobo
+  kobo wifi-setup                over the cable, once: the link over Wi-Fi too (Kobo's own SSH server, key only, port 2222; key ~/.ssh/kobo_a9)
+  kobo ssh [COMMAND]             a root shell on the Kobo over Wi-Fi
+  kobo tailscale-setup           once: the Wi-Fi link from any network too, through Tailscale (needs Tailscale on this Mac, same account)
 
+  With no cable, every command goes over Wi-Fi (once wifi-setup was done): the Kobo must be awake with Wi-Fi on. Away from its network,
+  through Tailscale (once tailscale-setup was done, with Tailscale on and signed in on this Mac).
   KOBO_PORT=/dev/cu.usbmodem...  use that port; KOBO_PORT=sim: the simulator (kobosim, its third virtio port, a9dev serve /dev/vport0p3)
+  KOBO_PORT=wifi                 Wi-Fi even with the cable in
 """
-import errno, fcntl, glob, gzip, hashlib, io, os, select, shlex, signal, socket, struct, sys, termios, time, tty, zlib
+import errno, fcntl, glob, gzip, hashlib, io, json, os, select, shlex, signal, socket, struct, subprocess, sys, termios, time, tty, zlib
 
 HOME = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 BOOT = os.path.join(HOME, "work/a9/boot")
@@ -25,6 +32,7 @@ DEV = os.path.join(HOME, "work/a9/dev/a9dev")
 A9 = "/mnt/onboard/.adds/android9"
 HELLO, EXEC, IN, INEOF, KILL, OUT, ERR, EXIT, FAIL = 1, 2, 3, 4, 5, 6, 7, 8, 9
 CACHE = f"/tmp/kobo-devlink-{os.getuid()}.port"
+WKEY = os.path.expanduser("~/.ssh/kobo_a9"); WKH = WKEY + "_known_hosts"; WADDR = WKEY + ".addr"; WPORT = 2222   # the link over Wi-Fi
 
 
 class Gone(Exception):
@@ -34,14 +42,26 @@ class Gone(Exception):
 class Link:
     def __init__(self, where):
         self.where, self.buf = where, b""
+        self.proc = None
         if where.startswith("unix:"):
             self.sock = socket.socket(socket.AF_UNIX); self.sock.connect(where[5:]); self.sock.setblocking(False); self.fd = self.sock.fileno()
+        elif where.startswith("ssh:"):   # Wi-Fi: the same helper, "a9dev serve -", at the other end of an SSH connection
+            self.sock, b = socket.socketpair(); self.err = open(f"/tmp/kobo-devlink-{os.getuid()}.ssh-err", "w+")
+            self.proc = subprocess.Popen(ssh_args(where[4:]) + ["-T", "exec /usr/local/a9dev/a9dev serve -"], stdin=b, stdout=b, stderr=self.err, start_new_session=True)
+            b.close(); self.sock.setblocking(False); self.fd = self.sock.fileno()
         else:
             self.sock = None; self.fd = os.open(where, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
             tty.setraw(self.fd); a = termios.tcgetattr(self.fd); a[2] |= termios.CLOCAL; termios.tcsetattr(self.fd, termios.TCSANOW, a)
 
     def close(self):
         (self.sock.close() if self.sock else os.close(self.fd))
+        if self.proc:
+            try: self.proc.wait(3)
+            except subprocess.TimeoutExpired: self.proc.kill(); self.proc.wait()
+
+    def why(self):   # what ssh said, when the Wi-Fi link did not answer
+        try: self.err.seek(0); return self.err.read().strip().splitlines()[-1]
+        except (AttributeError, IndexError, OSError): return ""
 
     def send(self, t, p=b""):
         data = struct.pack("<BBH", 0xA9, t, len(p)) + p
@@ -106,6 +126,48 @@ class Link:
         return status
 
 
+def ssh_args(ip):
+    return ["ssh", "-i", WKEY, "-p", str(WPORT), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "HostKeyAlias=kobo-a9", "-o", f"UserKnownHostsFile={WKH}",
+            "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3", "-o", "LogLevel=ERROR", "-e", "none", f"root@{ip}"]
+
+
+def wifi_where():
+    """addresses where the Kobo's SSH port answers: the last one first, then by its network card in the Mac's list of neighbours, then a look
+    through the local networks (only the port: who it really is, ssh checks with the Kobo's own key)"""
+    try: last = json.load(open(WADDR))
+    except (OSError, ValueError): last = {}
+    def answers(ips, wait, one=False):
+        socks, found = {}, []
+        for ip in ips:
+            k = socket.socket(); k.setblocking(False); k.connect_ex((ip, WPORT)); socks[k] = ip
+        end = time.time() + wait
+        while socks and time.time() < end:
+            _, w, _ = select.select([], list(socks), [], max(0, end - time.time()))
+            for k in w:
+                if k.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) == 0: found.append(socks[k])
+                k.close(); del socks[k]
+            if one and found: break
+        for k in socks: k.close()
+        return found
+    first = [last["ip"]] if last.get("ip") else []
+    if last.get("mac"):
+        mac = [int(x, 16) for x in last["mac"].split(":")]
+        for line in subprocess.run(["arp", "-an"], capture_output=True, text=True).stdout.splitlines():
+            f = line.split()
+            try:
+                if len(f) > 3 and [int(x, 16) for x in f[3].split(":")] == mac and f[1].strip("()") not in first: first.append(f[1].strip("()"))
+            except ValueError:
+                pass
+    ts = [last["ts"]] if last.get("ts") else []   # its Tailscale address (tailscale-setup): from any network, while Tailscale runs on this Mac
+    got = answers(first + ts, 3.0 if ts else 1.5, one=True) if first or ts else []   # whichever answers first; a relayed Tailscale start can take 2 s
+    if got: return got + [ip for ip in ts if ip not in got]
+    nets = set()
+    for line in subprocess.run(["ifconfig"], capture_output=True, text=True).stdout.splitlines():
+        f = line.split()
+        if len(f) > 1 and f[0] == "inet" and not f[1].startswith("127.") and not f[1].startswith("169.254."): nets.add(f[1].rsplit(".", 1)[0])
+    return answers([f"{n}.{i}" for n in sorted(nets) for i in range(1, 255)], 2.0)
+
+
 def ports():
     if os.environ.get("KOBO_PORT"):
         v = os.environ["KOBO_PORT"]
@@ -116,12 +178,29 @@ def ports():
         if last in found: found.remove(last); found.insert(0, last)
     except OSError:
         pass
-    return found
+    return found + (["wifi"] if os.path.exists(WKEY) and os.path.exists(WKH) else [])
 
 
 def connect():
     tried = []
     for p in ports():
+        if p == "wifi":
+            ips = wifi_where()
+            if not ips: tried.append("Wi-Fi: not found on the local network (Kobo asleep, Wi-Fi off, or another network)")
+            for ip in ips:
+                l = Link("ssh:" + ip)
+                try: info = l.hello(12)
+                except Gone: info = None
+                if info and info.startswith("a9dev"):
+                    try: last = json.load(open(WADDR))
+                    except (OSError, ValueError): last = {}
+                    if ip != last.get("ts") and (last.get("ip") != ip or not last.get("mac")):   # its network card too: found by that if the address changes
+                        last["ip"] = ip; st, o, e = capture(l, "cat /sys/class/net/wlan0/address")
+                        if not st and o.strip(): last["mac"] = o.decode().strip()
+                        json.dump(last, open(WADDR, "w"))
+                    return l, info
+                why = l.why(); l.close(); tried.append(f"Wi-Fi {ip}: {why or 'no answer'}")
+            continue
         try:
             l = Link(p)
         except OSError as e:
@@ -131,7 +210,7 @@ def connect():
             if not p.startswith("unix:"): open(CACHE, "w").write(p)
             return l, info
         l.close(); tried.append(f"{p}: no answer")
-    sys.exit("No Kobo on the cable. On the Kobo: menu > \"Dev link\" (once after each restart), then plug in the cable.\n"
+    sys.exit("No Kobo on the cable" + (" or on Wi-Fi" if os.path.exists(WKEY) else "") + (" or through Tailscale" if os.path.exists(WADDR) and "ts" in open(WADDR).read() else "") + ". On the Kobo: menu > \"Dev link\" (once after each restart), then plug in the cable.\n"
              "If it is plugged in as a USB disk: eject it first." + ("\n  " + "\n  ".join(tried) if tried else ""))
 
 
@@ -220,6 +299,17 @@ ANDROID = {
 }
 
 
+def autostart():   # the helper on the Kobo's own system, plus a rule that starts it at every start and whenever the cable goes in
+    import tarfile, io
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w:gz", format=tarfile.USTAR_FORMAT) as t:
+        for name, data, mode in (("usr/local/a9dev", None, 0o755), ("usr/local/a9dev/a9dev", open(DEV, "rb").read(), 0o755),
+                                 ("lib/udev/rules.d/99-a9dev.rules", open(os.path.join(os.path.dirname(DEV), "99-a9dev.rules"), "rb").read(), 0o644)):
+            i = tarfile.TarInfo(name); i.uid = i.gid = 0; i.uname = i.gname = "root"; i.mtime = int(time.time()); i.mode = mode
+            if data is None: i.type = tarfile.DIRTYPE; t.addfile(i)
+            else: i.size = len(data); t.addfile(i, io.BytesIO(data))
+    return b.getvalue()
+
 def install():
     vols = [v for v in glob.glob("/Volumes/KOBOeReader*") if os.path.isfile(v + "/.kobo/version")]
     if not vols: sys.exit("No Kobo plugged in as a USB disk (tap \"Connect\" on the Kobo first).")
@@ -229,11 +319,79 @@ def install():
         os.makedirs(v + "/.adds/nm", exist_ok=True)
         open(v + "/.adds/nm/devlink", "w").write(
             "# Dev link: lets the Mac drive this Kobo over its cable (bin/kobo in the kobo-android project). Delete this file to remove the button.\n"
-            "menu_item :main :Dev link :cmd_output :8000 :/mnt/onboard/.adds/a9dev/a9dev toggle\n")
+            "menu_item :main :Dev link :cmd_output :8000 :/mnt/onboard/.adds/a9dev/a9dev on\n")   # it starts by itself; the button only restarts it if it stopped
+        os.makedirs(v + "/.kobo", exist_ok=True); open(v + "/.kobo/KoboRoot.tgz", "wb").write(autostart())   # the Kobo unpacks it at its next start: the link then starts by itself
         for junk in glob.glob(d + "/._*") + glob.glob(v + "/.adds/nm/._*"): os.remove(junk)
         ok = open(d + "/a9dev", "rb").read() == open(DEV, "rb").read()
         print(f"{v}: {'link and menu button copied' if ok else 'COPY DIFFERS'}")
-    os.sync(); print("Eject the Kobo, then on the Kobo: menu > \"Dev link\".")
+    os.sync(); print("Eject the Kobo: it restarts once to install, then the link starts by itself (at every start from now on).")
+
+
+def wifi_setup(l):
+    """The link over Wi-Fi, set up over the cable: Kobo's own SSH server (part of its firmware) with our settings, a key that only this Mac has,
+    and a host key that only this Kobo has (made here, so the Mac knows it for sure). Started at every start of the Kobo (99-a9ssh.rules)."""
+    import tempfile
+    if l.where.startswith("ssh:"): sys.exit("Run this with the cable in.")
+    d = os.path.dirname(DEV); S = "/.a9ssh"   # every folder on its way must be root's alone (sshd checks): not under /usr or /etc, which Kobo gives another user
+    os.makedirs(os.path.dirname(WKEY), mode=0o700, exist_ok=True)
+    if not os.path.exists(WKEY):
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "kobo-a9 dev link (bin/kobo)", "-f", WKEY], check=True); print("New key for this Mac: " + WKEY)
+    must(l, f"mkdir -p {S} && chmod 700 {S} && mkdir -p /var/empty && chmod 755 /var/empty")
+    if capture(l, f"test -s {S}/host_ed25519")[0] or not os.path.exists(WKH):   # a host key for the Kobo: the private half goes only onto it
+        with tempfile.TemporaryDirectory() as t:
+            k = os.path.join(t, "host"); subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "kobo-a9 host", "-f", k], check=True)
+            must(l, f"umask 077 && cat > {S}/host_ed25519.a9part && mv -f {S}/host_ed25519.a9part {S}/host_ed25519", open(k, "rb").read())
+            pub = open(k + ".pub").read().split()
+        with open(WKH, "w") as f: f.write(f"kobo-a9 {pub[0]} {pub[1]}\n")   # with HostKeyAlias, ssh looks up the alias alone (no port)
+        print("New host key on the Kobo; the Mac knows it now")
+    must(l, f"umask 077 && cat > {S}/authorized_keys", ("restrict,pty " + open(WKEY + ".pub").read().strip() + "\n").encode())
+    push(l, os.path.join(d, "sshd_config"), S + "/sshd_config", quiet=True)
+    push(l, os.path.join(d, "a9ssh"), "/usr/local/a9dev/a9ssh", quiet=True)
+    push(l, os.path.join(d, "99-a9ssh.rules"), "/lib/udev/rules.d/99-a9ssh.rules", quiet=True)
+    push(l, DEV, "/usr/local/a9dev/a9dev.new", quiet=True); must(l, "mv -f /usr/local/a9dev/a9dev.new /usr/local/a9dev/a9dev")   # it knows "serve -"
+    must(l, f"chmod 600 {S}/* && chmod 755 /usr/local/a9dev/a9ssh && chmod 644 /lib/udev/rules.d/99-a9ssh.rules && /usr/sbin/sshd -t -f {S}/sshd_config")
+    must(l, "/usr/local/a9dev/a9ssh stop; sleep 1; /usr/local/a9dev/a9ssh start; sleep 2; /usr/local/a9dev/a9ssh status")
+    o = must(l, "cat /sys/class/net/wlan0/address 2>/dev/null; ip -4 -o addr show wlan0 2>/dev/null | awk '{print $4}' | cut -d/ -f1").decode().split()
+    addr = {"mac": o[0]} if o else {}
+    if len(o) > 1: addr["ip"] = o[1]
+    json.dump(addr, open(WADDR, "w")); print("The link works over Wi-Fi now" + (f" (the Kobo is at {addr['ip']})" if "ip" in addr else " (Wi-Fi is off right now)"))
+
+
+def where(l):
+    if not l.where.startswith("ssh:"): return l.where
+    try: ts = json.load(open(WADDR)).get("ts")
+    except (OSError, ValueError): ts = None
+    return ("Tailscale " if l.where[4:] == ts else "Wi-Fi ") + l.where[4:]
+
+
+def tailscale_setup(l):
+    """The link from any network: Tailscale on the Kobo (its own Linux programs, downloaded once to work/tailscale and checked against the
+    published checksum), with no network card of its own, so it changes nothing in the Kobo's networking; joined to the owner's account by one link
+    they open and approve. Then bin/kobo tries the Kobo's Tailscale address whenever its home network does not answer."""
+    T = sorted(glob.glob(os.path.join(HOME, "work/tailscale/x/tailscale_*_arm")))
+    if not T: sys.exit("Tailscale for the Kobo is not downloaded (work/tailscale/x/tailscale_VERSION_arm).")
+    T = T[-1]; d = os.path.dirname(DEV); B = "/usr/local/a9ts"
+    need = sum(os.path.getsize(os.path.join(T, n)) for n in ("tailscaled", "tailscale")) // 1024
+    have = {}
+    for line in capture(l, f"md5sum {B}/tailscaled {B}/tailscale 2>/dev/null")[1].decode().splitlines():
+        h, n = line.split(); have[os.path.basename(n)] = h
+    todo = [n for n in ("tailscaled", "tailscale") if have.get(n) != hashlib.md5(open(os.path.join(T, n), "rb").read()).hexdigest()]
+    if todo:
+        free = int(must(l, "df -k / | awk 'NR==2{print $4}'").decode().split()[-1])
+        if free < need + 20 * 1024: sys.exit(f"Not enough room on the Kobo's system part: {free // 1024} MB free, {need // 1024 + 20} MB needed.")
+        must(l, f"mkdir -p {B}")
+        for n in todo: push(l, os.path.join(T, n), f"{B}/{n}.new"); must(l, f"chmod 755 {B}/{n}.new && mv -f {B}/{n}.new {B}/{n}")
+    push(l, os.path.join(d, "a9ts"), "/usr/local/a9dev/a9ts", quiet=True)
+    push(l, os.path.join(d, "99-a9ssh.rules"), "/lib/udev/rules.d/99-a9ssh.rules", quiet=True)
+    must(l, "chmod 755 /usr/local/a9dev/a9ts && chmod 644 /lib/udev/rules.d/99-a9ssh.rules")
+    st, o, e = capture(l, "/usr/local/a9dev/a9ts up", timeout=90); o = o.decode().strip()
+    if st: sys.exit("Tailscale did not start on the Kobo:\n" + o + e.decode())
+    if o.startswith("https://"):
+        print("Last step, yours: open this link, signed in to your Tailscale account, and approve the Kobo:\n  " + o + "\nThen run: kobo tailscale-setup"); return
+    try: addr = json.load(open(WADDR))
+    except (OSError, ValueError): addr = {}
+    addr["ts"] = o.split()[0]; json.dump(addr, open(WADDR, "w"))
+    print(f"The Kobo is on Tailscale at {addr['ts']}: with no cable and away from its Wi-Fi, bin/kobo goes there (Tailscale on and signed in on this Mac).")
 
 
 def main(a):
@@ -241,11 +399,15 @@ def main(a):
     if not a or a[0] in ("-h", "--help", "help"): print(__doc__); return
     c = a[0]
     if c == "install": return install()
+    if c == "ssh":   # an ordinary root shell over Wi-Fi
+        ips = wifi_where() if os.path.exists(WKH) else []
+        if not ips: sys.exit("No Kobo on Wi-Fi (asleep, Wi-Fi off, another network, or wifi-setup not done yet).")
+        os.execvp("ssh", ssh_args(ips[0]) + (a[1:] if len(a) > 1 else ["-t"]))
     with Lock():
         l, info = connect()
         try:
             if c == "status":
-                print(f"Kobo on {l.where}: {info}", flush=True)
+                print(f"Kobo on {where(l)}: {info}", flush=True)
                 l.run("echo \"Android: $(" + ANDROID["state"] + ")\"; echo \"Battery: $(cat /sys/class/power_supply/*/capacity 2>/dev/null | head -n 1)%\"; "
                       "echo \"Wi-Fi: $(cat /sys/class/net/wlan0/carrier 2>/dev/null | sed 's/1/connected/;s/0/not connected/')\"; echo \"Free memory: $(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo) MB\"")
             elif c == "sh":
@@ -276,6 +438,11 @@ def main(a):
                 if was in ("awake", "nap") and "--no-restart" not in a: l.run(ANDROID["stop"])
                 for n in todo: push(l, os.path.join(BOOT, n), A9 + "/" + n)
                 if was in ("awake", "nap") and "--no-restart" not in a: l.run(ANDROID["start"])
+            elif c == "link-update":   # a new work/a9/dev/a9dev: onto the storage and over the copy in memory (the running link keeps its old one until switched off)
+                push(l, DEV, "/mnt/onboard/.adds/a9dev/a9dev"); push(l, DEV, "/tmp/a9dev.new", quiet=True); must(l, "mv -f /tmp/a9dev.new /tmp/a9dev")
+                push(l, DEV, "/usr/local/a9dev/a9dev.new", quiet=True); must(l, "mv -f /usr/local/a9dev/a9dev.new /usr/local/a9dev/a9dev"); print("Commands use the new helper now.")
+            elif c == "wifi-setup": wifi_setup(l)
+            elif c == "tailscale-setup": tailscale_setup(l)
             elif c == "off":
                 l.run("(sleep 1; \"$A9DEV\" off) </dev/null >/dev/null 2>&1 & echo 'The link switches off in a second.'")
             else:

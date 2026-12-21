@@ -1,0 +1,2 @@
+# Audible (Android). Delete this file to remove the button.
+menu_item :main :Audible :cmd_output :9000:/bin/sh /mnt/onboard/.adds/android9/start-android.sh

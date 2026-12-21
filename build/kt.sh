@@ -1,0 +1,2 @@
+P=$(pidof com.audible.application); k(){ s=0; for t in /proc/$P/task/*; do read -r c < $t/comm; case "$c" in KochavaPrimaryT|pool-*) x=$(sed "s/.*) //" $t/stat | cut -d" " -f12,13); set -- $x; s=$((s+$1+$2));; esac; done; echo $s; }
+n=0; a=$(k); while [ $n -lt 5 ]; do sleep 10; b=$(k); echo "tracker: $(( (b-a)/10 ))% of one processor, app total $(sed "s/.*) //" /proc/$P/stat | cut -d" " -f12,13)"; a=$b; n=$((n+1)); done
