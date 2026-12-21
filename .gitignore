@@ -137,3 +137,25 @@ kobo-android-check.txt
 !/release/install-windows.bat
 !/release/install-mac.command
 !/bin/make-release
+
+# wallpapers and books, and what the simulator starts from (the user asked for them on 2026-12-21; the repo must stay private).
+# The simulator's disks stay out: too big for GitHub (15.7 GB), and kobo.img is signed in to Audible.
+!/*.png
+!/her-pictures/
+!/her-pictures/*.png
+!/her-pictures/*.epub
+!/*.epub
+!/books/*.epub
+!/work/a9/bye/*.png
+!/work/a9/bye/*.gif
+!/work/a9/splash-src/forest.webp
+!/work/wifi-demo.png
+!/screensaver/ss-watch
+!/device/kobo-kernel.elf
+!/device/vmlinuz
+!/device/ramdisk*.gz
+!/device/kernel-parts/simdrv.ko
+!/kobo-sim-android/device/kobo-kernel.elf
+!/kobo-sim-android/device/vmlinuz
+!/kobo-sim-android/device/ramdisk*.gz
+!/kobo-sim-android/device/kernel-parts/simdrv.ko

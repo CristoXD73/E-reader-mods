@@ -1,0 +1,10 @@
+# Screen Saver tab. Delete this file to remove it.
+experimental :menu_main_15505_label :Screen Saver
+menu_item :main   :Shuffle           :cmd_output :9000:/bin/sh /mnt/onboard/.adds/screensaver/screensaver.sh shuffle
+menu_item :main   :Next picture      :cmd_output :9000:/bin/sh /mnt/onboard/.adds/screensaver/screensaver.sh next
+menu_item :main   :Keep this picture :cmd_output :9000:/bin/sh /mnt/onboard/.adds/screensaver/screensaver.sh keep
+menu_item :main   :Use book cover    :cmd_output :9000:/bin/sh /mnt/onboard/.adds/screensaver/screensaver.sh cover
+menu_item :main   :What's on now     :cmd_output :9000:/bin/sh /mnt/onboard/.adds/screensaver/screensaver.sh status
+menu_item :main   :Sleep now         :power      :sleep
+menu_item :reader :Next screen saver :cmd_output :9000:/bin/sh /mnt/onboard/.adds/screensaver/screensaver.sh next
+menu_item :reader :Sleep now         :power      :sleep

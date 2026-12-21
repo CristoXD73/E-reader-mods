@@ -1,0 +1,5 @@
+# Cobalt. Written by 'kobo setup'; removed by 'kobo setup --undo'.
+#
+# Starting Cobalt stops the reader and takes over the screen. Restart
+# the device to get the reader back.
+menu_item :main :Cobalt :cmd_spawn :quiet:/mnt/onboard/.adds/cobalt-launch.sh

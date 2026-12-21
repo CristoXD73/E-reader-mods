@@ -1,0 +1,2 @@
+# GBA: Game Boy Advance player (kobo-android work/gba). Games go in the GBA folder. Delete this file to remove the button.
+menu_item :main :GBA :cmd_spawn :quiet:/mnt/onboard/.adds/gba/kgba

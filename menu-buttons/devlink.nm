@@ -1,0 +1,2 @@
+# Dev link: lets the Mac drive this Kobo over its cable (bin/kobo in the kobo-android project). Delete this file to remove the button.
+menu_item :main :Dev link :cmd_output :8000 :/mnt/onboard/.adds/a9dev/a9dev on
