@@ -168,7 +168,7 @@ It plays when the reader is switched on or woken to the home page, not on the wa
 `bin/x4 draw`. A tap or key ends it at once and opens nothing.
 
 - `bin/x4 draw 30`: it takes 30 seconds from now on. `bin/x4 draw off`: only on command. Kept in `/.crosspoint/etch.txt`.
-  8 seconds was too fast for the user, so 20 is the normal length.
+  8 and 20 seconds were too fast for the user, so 40 is the normal length.
 - `firmware/src/etch/EtchSketch` works out the lines and knows nothing of the screen: dotted greys go, strokes are thinned to
   their middle line, solid areas to their outline; a pen finishes a shape, then takes the shortest way to the next, at the
   feet of the letters so that words stay readable. `EtchShow` plays it.

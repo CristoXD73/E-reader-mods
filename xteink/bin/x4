@@ -16,7 +16,7 @@
   x4 swipe X1 Y1 X2 Y2 [MS]      drag a finger (MS over 700: hold it there first)
   x4 key back|confirm|next|prev  press
   x4 open home|library|manga|wordle|files|settings|BOOK
-  x4 draw [SECONDS|off]          the home page draws itself (20 seconds unless told otherwise, then remembered);
+  x4 draw [SECONDS|off]          the home page draws itself (40 seconds unless told otherwise, then remembered);
                                  off: no longer when the reader is switched on
   x4 light 0-100                 front light
   x4 home CITY LAT LON           the town its owner lives in; nearby finds count as home

@@ -8779,7 +8779,7 @@ index 0000000..7078a50
 +    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 diff --git a/src/etch/EtchShow.cpp b/src/etch/EtchShow.cpp
 new file mode 100644
-index 0000000..9d0d648
+index 0000000..11c57fd
 --- /dev/null
 +++ b/src/etch/EtchShow.cpp
 @@ -0,0 +1,106 @@
@@ -8803,7 +8803,7 @@ index 0000000..9d0d648
 +namespace {
 +constexpr char SECONDS_PATH[] = "/.crosspoint/etch.txt";  // how long the drawing takes; 0: not at the start
 +constexpr uint32_t PAGE = HalDisplay::BUFFER_SIZE;
-+constexpr int SECONDS = 20;
++constexpr int SECONDS = 40;
 +std::atomic<bool> wanted{false}, running{false}, ending{false};
 +bool settling = false;
 +unsigned long quietSince = 0;
