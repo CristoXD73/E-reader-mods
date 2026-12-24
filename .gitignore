@@ -159,3 +159,19 @@ kobo-android-check.txt
 !/kobo-sim-android/device/vmlinuz
 !/kobo-sim-android/device/ramdisk*.gz
 !/kobo-sim-android/device/kernel-parts/simdrv.ko
+
+# E reader mods (2026-12-23): the Xteink X4 Pro and the German flash cards. Their own .gitignore files keep out keys,
+# backups, downloads, the owner's progress and the bought game pictures.
+!/xteink/wallpapers/*.png
+!/xteink/pictures/*.png
+!/xteink/tools/picturebook/manga.lst
+!/german-cards/**/*.cpp
+!/german-cards/**/*.html
+!/german-cards/**/*.css
+!/german-cards/**/*.svg
+!/german-cards/**/*.mjs
+!/german-cards/Learn German.command
+!/german-cards/app/fonts/jersey10.ttf
+!/german-cards/app/media/*
+# music from another private project
+/german-cards/app/sound/*.flac

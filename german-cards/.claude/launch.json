@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "german-cards", "runtimeExecutable": "python3", "runtimeArgs": ["/Users/cristo/kobo-android/german-cards/server.py"], "port": 8420 }
+  ]
+}

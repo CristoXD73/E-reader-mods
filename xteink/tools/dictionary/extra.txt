@@ -1,0 +1,230 @@
+# word | kind | meaning. Words WordNet leaves out: little words, old words, contractions. Written by hand.
+thou|pronoun|you (one person, as the subject; old use)
+thee|pronoun|you (one person, as the object; old use): “I love thee.”
+thy|determiner|your (old use, before a consonant): “thy name”
+thine|pronoun|yours; also “your” before a vowel (old use): “thine eyes”
+thyself|pronoun|yourself (old use)
+ye|pronoun|you (more than one person; old use). In mock-old signs “ye” stands for “the”.
+hath|verb|has (old use)
+hast|verb|have, with “thou” (old use)
+doth|verb|does (old use)
+dost|verb|do, with “thou” (old use)
+art|verb|are, with “thou” (old use): “thou art”
+wert|verb|were, with “thou” (old use)
+wast|verb|was, with “thou” (old use)
+shalt|verb|shall, with “thou” (old use)
+wilt|verb|will, with “thou” (old use)
+canst|verb|can, with “thou” (old use)
+whither|adverb|to what place, where to (old use)
+whence|adverb|from what place or source, from where (formal, old use)
+hither|adverb|to this place, here (old use)
+thither|adverb|to that place, there (old use)
+hence|adverb|for this reason; from here; from now
+thence|adverb|from there; for that reason
+whilst|conjunction|while (British)
+amongst|preposition|among
+amidst|preposition|in the middle of, surrounded by
+betwixt|preposition|between (old use)
+ere|conjunction|before (old use)
+lest|conjunction|for fear that, so that … not: “He whispered lest they hear him.”
+albeit|conjunction|although
+notwithstanding|preposition|in spite of; also “nevertheless”
+insofar|adverb|to the extent that (with “as”)
+inasmuch|adverb|because, seeing that (with “as”)
+whereas|conjunction|while on the contrary; considering that
+whereby|adverb|by which, by means of which
+wherein|adverb|in which, in what
+whereof|adverb|of which, of what
+whereon|adverb|on which
+whereupon|conjunction|immediately after which, and as a result
+wherefore|adverb|for what reason, why; for that reason (old use)
+wherewith|adverb|with which (old use)
+whosoever|pronoun|whoever, any person who
+whomsoever|pronoun|whoever, any person whom
+whatsoever|pronoun|whatever; at all: “no doubt whatsoever”
+whichever|pronoun|any one that, no matter which
+whoever|pronoun|any person who, no matter who
+whomever|pronoun|any person whom, no matter whom
+whatever|pronoun|anything that, no matter what
+whom|pronoun|who, as the object: “the man whom I saw”
+whose|pronoun|belonging to whom or to which
+unto|preposition|to; until (old use)
+upon|preposition|on; at the time of; soon after
+nay|adverb|no; or rather: “good, nay, excellent”
+prithee|interjection|please, I pray you (old use)
+alas|interjection|a cry of sorrow or pity
+hark|verb|listen (old use)
+lo|interjection|look! see! (old use)
+o'er|preposition|over (in poems)
+e'er|adverb|ever (in poems)
+ne'er|adverb|never (in poems)
+e'en|adverb|even (in poems)
+'tis|contraction|it is
+tis|contraction|it is
+'twas|contraction|it was
+twas|contraction|it was
+'twould|contraction|it would
+twould|contraction|it would
+ain't|contraction|am not, is not, are not, has not or have not (informal)
+shan't|contraction|shall not
+mustn't|contraction|must not
+needn't|contraction|need not
+oughtn't|contraction|ought not
+mayn't|contraction|may not
+daren't|contraction|dare not
+mightn't|contraction|might not
+don't|contraction|do not
+doesn't|contraction|does not
+didn't|contraction|did not
+can't|contraction|cannot
+couldn't|contraction|could not
+won't|contraction|will not
+wouldn't|contraction|would not
+shouldn't|contraction|should not
+isn't|contraction|is not
+aren't|contraction|are not
+wasn't|contraction|was not
+weren't|contraction|were not
+hasn't|contraction|has not
+haven't|contraction|have not
+hadn't|contraction|had not
+ought|verb|used with “to” to say what is right or likely: “You ought to go.”
+shall|verb|used for the future with “I” and “we”, for promises, orders and offers
+should|verb|used to say what is right, likely or expected; past of “shall”
+would|verb|past of “will”; used for wishes, polite requests and imagined situations
+might|verb|used for something possible but not certain; past of “may”
+|noun|physical strength; great power
+must|verb|used to say that something is necessary or very likely
+since|preposition|from a time in the past until now; also “because”
+although|conjunction|in spite of the fact that
+though|conjunction|in spite of the fact that; however
+unless|conjunction|except if
+until|preposition|up to the time that
+till|preposition|until
+whether|conjunction|if; introduces a choice between possibilities
+because|conjunction|for the reason that
+nor|conjunction|and not; used after “neither”
+neither|determiner|not one and not the other
+either|determiner|one or the other of two; also “each of two”
+than|conjunction|used in comparisons: “taller than me”
+toward|preposition|in the direction of; close to; with regard to
+towards|preposition|in the direction of; close to; with regard to
+against|preposition|touching or leaning on; opposed to; in contrast with
+among|preposition|in the middle of, surrounded by; one of
+beneath|preposition|under, below; not worthy of
+beside|preposition|next to; compared with
+besides|preposition|in addition to; also “moreover”
+beyond|preposition|on the far side of; more than; past the reach of
+despite|preposition|in spite of, without being stopped by
+during|preposition|through the whole time of; at some point in
+except|preposition|not including, but not
+throughout|preposition|in every part of; during the whole of
+underneath|preposition|directly under
+within|preposition|inside; not beyond
+without|preposition|not having; (old use) outside
+regarding|preposition|about, concerning
+concerning|preposition|about
+himself|pronoun|used when the man or boy who acts is also the one acted on; or for emphasis
+herself|pronoun|used when the woman or girl who acts is also the one acted on; or for emphasis
+itself|pronoun|used when the thing that acts is also the one acted on; or for emphasis
+themselves|pronoun|used when the people who act are also the ones acted on; or for emphasis
+myself|pronoun|used when I am both the one who acts and the one acted on; or for emphasis
+yourself|pronoun|used when you are both the one who acts and the one acted on; or for emphasis
+ourselves|pronoun|used when we are both the ones who act and the ones acted on; or for emphasis
+oneself|pronoun|used when a person in general is both the one who acts and the one acted on
+anybody|pronoun|any person
+anyone|pronoun|any person
+anything|pronoun|a thing of any kind
+everybody|pronoun|every person
+everyone|pronoun|every person
+everything|pronoun|all things
+somebody|noun|a person not named; also a person of importance
+something|pronoun|a thing not named or not known
+nobody|noun|no person; also a person of no importance
+none|pronoun|not any, not one
+the|article|points to a particular person or thing, or one already mentioned
+of|preposition|belonging to; made from; about; containing
+to|preposition|in the direction of; as far as; also used before a verb: “to go”
+and|conjunction|joins words or sentences: also, as well as; then
+that|determiner|the one over there or already mentioned; also joins sentences: “I know that he left”
+those|determiner|plural of “that”: the ones over there or already mentioned
+this|determiner|the one here or just mentioned
+these|determiner|plural of “this”: the ones here or just mentioned
+with|preposition|in the company of; having; by means of
+for|preposition|meant to be given to; in order to get; during; because of; (old use) because
+from|preposition|starting at; out of; because of; given or sent by
+into|preposition|to the inside of; to the state of: “turned into ice”
+onto|preposition|to a place on the surface of
+if|conjunction|on the condition that; whether
+when|adverb|at what time; at the time that
+where|adverb|in or to what place; in the place that
+how|adverb|in what way; to what degree
+which|pronoun|what one or ones; the one that
+what|pronoun|the thing or things that; used in questions about things
+who|pronoun|what person; the person that
+my|determiner|belonging to me
+your|determiner|belonging to you
+his|determiner|belonging to him
+her|pronoun|that woman or girl, as the object; also “belonging to her”
+its|determiner|belonging to it
+our|determiner|belonging to us
+their|determiner|belonging to them
+mine|pronoun|the one belonging to me; (old use) my
+yours|pronoun|the one belonging to you
+hers|pronoun|the one belonging to her
+ours|pronoun|the one belonging to us
+theirs|pronoun|the one belonging to them
+me|pronoun|the person speaking, as the object
+you|pronoun|the person or people spoken to
+him|pronoun|that man or boy, as the object
+she|pronoun|that woman or girl
+we|pronoun|the person speaking and others
+us|pronoun|the person speaking and others, as the object
+they|pronoun|those people or things
+them|pronoun|those people or things, as the object
+yourselves|pronoun|plural of “yourself”
+and/or|conjunction|either one or both
+cannot|verb|can not, is not able to
+else|adverb|besides, other, different: “somebody else”; “or else”: otherwise
+whose|pronoun|belonging to whom or to which
+another|determiner|one more; a different one
+other|determiner|different from the one mentioned; the second of two
+others|pronoun|other people or things
+such|determiner|of that kind; so great
+every|determiner|each one of a group
+each|determiner|every single one, taken separately
+per|preposition|for each: “per day”
+via|preposition|by way of
+versus|preposition|against; compared with
+amid|preposition|in the middle of, surrounded by
+atop|preposition|on top of
+aboard|preposition|on or into a ship, train or plane
+o|interjection|used before a name in solemn speech; oh
+oh|interjection|a cry of surprise, pain or pleasure
+ah|interjection|a cry of pleasure, surprise or understanding
+aye|adverb|yes (old use, also in Scotland and at sea)
+yea|adverb|yes; indeed (old use)
+verily|adverb|truly, indeed (old use)
+mayst|verb|may, with “thou” (old use)
+didst|verb|did, with “thou” (old use)
+hadst|verb|had, with “thou” (old use)
+wouldst|verb|would, with “thou” (old use)
+shouldst|verb|should, with “thou” (old use)
+couldst|verb|could, with “thou” (old use)
+saith|verb|says (old use)
+quoth|verb|said (old use): “quoth he”
+methinks|verb|it seems to me (old use)
+anon|adverb|soon; in a while (old use)
+mister|noun|the full form of “Mr.”, used before a man’s name
+okay|adjective|all right
+whenever|conjunction|at any time that; every time that
+durst|verb|dared (old use)
+fro|adverb|back; only in “to and fro”: backwards and forwards
+eh|interjection|used to ask for an answer, or for something to be said again
+etc|adverb|et cetera: and other things of the same kind
+hey|interjection|a call to get attention, or a cry of surprise
+hmm|interjection|a sound made when thinking or in doubt
+whereat|adverb|at which; after which (old use)
+daresay|verb|“I daresay”: I think it is likely
+ave|interjection|hail! a greeting in Latin; “Ave Maria”: a prayer
+infallibly|adverb|always, without ever failing or being wrong

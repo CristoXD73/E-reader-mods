@@ -1,0 +1,220 @@
+#!/usr/bin/python3
+"""Send books to the X4 Pro over Wi-Fi, using Calibre's wireless method (built into the reader).
+
+  x4link              send everything new in xteink/send-to-reader
+  x4link FILE...      send these EPUB files
+  x4link --check      connect, send a tiny test book, read it back, remove it again
+  x4link --list       show what is in the reader's Calibre folder
+  x4link --replace LIST --known FOLDER FILE...
+                      also remove old copies: LIST has "old name<TAB>new name" lines. An old one goes only
+                      when the new one is on the reader and the old one is the same as the copy in FOLDER. New ones whose old copy is not shown are left out (--anyway sends them too,
+                      --always NAME sends that one)
+
+On the reader: Calibre wireless > search for a computer > tap this Mac.
+This Mac only listens while x4link runs, and only on the home network.
+"""
+import argparse, hashlib, html, io, ipaddress, json, os, re, select, socket, sys, time, uuid, zipfile
+from datetime import datetime, timezone
+
+HERE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+BOX = os.path.join(HERE, 'send-to-reader')
+UDP_PORTS = (54982, 48123, 39001, 44044, 59678)
+OP = dict(OK=0, SET_INFO=1, INFO=3, TOTAL=4, FREE=5, COUNT=6, SEND=8, INIT=9, NOOP=12, DELETE=13, SEGMENT=14, ERROR=20)
+
+
+class Refused(Exception):
+    pass
+
+
+class Reader:
+    def __init__(self, sock):
+        self.s, self.buf = sock, b''
+        sock.settimeout(60)
+
+    def _more(self):
+        d = self.s.recv(65536)
+        if not d:
+            raise ConnectionError('the reader closed the connection')
+        self.buf += d
+
+    def take(self, n):
+        while len(self.buf) < n:
+            self._more()
+        d, self.buf = self.buf[:n], self.buf[n:]
+        return d
+
+    def answer(self):
+        while b'[' not in self.buf:
+            if len(self.buf) > 20:
+                raise ConnectionError('unexpected answer from the reader')
+            self._more()
+        i = self.buf.index(b'[')
+        n = int(self.take(i))
+        if n > 4 << 20:
+            raise ConnectionError('answer too large')
+        op, body = json.loads(self.take(n).decode('utf-8', 'replace'))
+        if op == OP['ERROR']:
+            raise Refused(body.get('message', 'refused'))
+        return op, body
+
+    def ask(self, op, body, wait=True):
+        d = json.dumps([OP[op], body]).encode()
+        self.s.sendall(b'%d' % len(d) + d)
+        return self.answer()[1] if wait else None
+
+    def hello(self):
+        r = self.ask('INIT', dict(serverProtocolVersion=1, validExtensions=['epub'], passwordChallenge='',
+                                  currentLibraryName='Mac', currentLibraryUUID=str(uuid.uuid5(uuid.NAMESPACE_DNS, 'x4link.local')),
+                                  pubdateFormat='MMM yyyy', timestampFormat='dd MMM yyyy', lastModifiedFormat='dd MMM yyyy',
+                                  calibre_version=[8, 0, 0], canSupportUpdateBooks=True, canSupportLpathChanges=True))
+        if not r.get('versionOK'):
+            raise Refused('the reader wants another version of this method')
+        self.packet = max(1024, min(int(r.get('maxBookContentPacketLen') or 4096), 1 << 20))
+        self.ok_first, self.exts = r.get('canSendOkToSendbook'), r.get('acceptedExtensions') or []
+        d = self.ask('INFO', {})
+        self.ask('SET_INFO', d.get('device_info', {}))
+        self.free = self.ask('FREE', {}).get('free_space_on_device', 0)
+        return r
+
+    def books(self):
+        n = self.ask('COUNT', dict(canStream=True, canScan=True, willUseCachedMetadata=False, supportsSync=False,
+                                   canSupportBookFormatSync=False)).get('count', 0)
+        return [self.answer()[1] for _ in range(n)]
+
+    def send(self, data, lpath, title, author, i=1, n=1):
+        meta = dict(title=title, authors=[author], author_sort=author, uuid=str(uuid.uuid5(uuid.NAMESPACE_URL, hashlib.sha256(data).hexdigest())),
+                    lpath=lpath, size=len(data), tags=[], languages=[], series=None, thumbnail=None,
+                    last_modified={'__class__': 'datetime.datetime', '__value__': datetime.now(timezone.utc).isoformat(timespec='seconds')})
+        r = self.ask('SEND', dict(lpath=lpath, length=len(data), metadata=meta, thisBook=i - 1, totalBooks=n, willStreamBooks=True,
+                                  willStreamBinary=True, wantsSendOkToSendbook=bool(self.ok_first), canSupportLpathChanges=True), wait=bool(self.ok_first))
+        for o in range(0, len(data), self.packet):
+            self.s.sendall(data[o:o + self.packet])
+        return (r or {}).get('lpath', lpath)
+
+    def fetch(self, lpath):
+        r = self.ask('SEGMENT', dict(lpath=lpath, position=0, thisBook=0, totalBooks=1, canStream=True, canStreamBinary=True))
+        return self.take(int(r['fileLength']))
+
+    def delete(self, lpath):
+        self.ask('DELETE', dict(lpaths=[lpath]))
+        return self.answer()[1]
+
+    def bye(self):
+        try:
+            self.ask('NOOP', dict(ejecting=True))
+        except (OSError, ValueError):
+            pass
+        self.s.close()
+
+
+def epub_names(data, path):
+    title, author = os.path.splitext(os.path.basename(path))[0], 'Unknown'
+    z = zipfile.ZipFile(io.BytesIO(data))
+    opf = re.search(rb'full-path="([^"]+)"', z.read('META-INF/container.xml')).group(1).decode()
+    t = z.read(opf).decode('utf-8', 'replace')
+    for tag in ('title', 'creator'):
+        m = re.search(r'<dc:%s[^>]*>(.*?)</dc:%s>' % (tag, tag), t, re.S)
+        v = html.unescape(re.sub('<[^>]+>', '', m.group(1))).strip() if m else ''
+        if v and tag == 'title': title = v
+        if v and tag == 'creator': author = v
+    return title, author
+
+
+def safe_name(path):
+    n = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_', os.path.basename(path)).lstrip('.')
+    return n[-120:] or 'book.epub'
+
+
+def test_book():
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr(zipfile.ZipInfo('mimetype'), 'application/epub+zip')
+        z.writestr('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        z.writestr('b.opf', '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Wireless test</dc:title><dc:creator>x4link</dc:creator><dc:language>en</dc:language><dc:identifier id="i">x4link-test</dc:identifier></metadata><manifest><item id="p" href="p.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="p"/></spine></package>')
+        z.writestr('p.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Wireless test</title></head><body><p>It works.</p></body></html>')
+    return b.getvalue()
+
+
+def wait_for_reader(port, minutes):
+    t = socket.socket(); t.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); t.bind(('', port)); t.listen(1)
+    us = []
+    for p in UDP_PORTS:
+        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try: u.bind(('', p)); us.append(u)
+        except OSError: u.close()
+    end = time.time() + minutes * 60
+    try:
+        while time.time() < end:
+            for s in select.select([t] + us, [], [], 1)[0]:
+                if s is t:
+                    c, a = t.accept()
+                    if ipaddress.ip_address(a[0]).is_private: return c, a[0]
+                    c.close()
+                else:
+                    _, a = s.recvfrom(1024)
+                    if ipaddress.ip_address(a[0]).is_private:
+                        s.sendto(b'calibre wireless device client (on Mac);8080,%d' % port, a)
+                        print('The reader is looking for this Mac...', flush=True)
+    finally:
+        for s in [t] + us: s.close()
+    return None, None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('files', nargs='*'); ap.add_argument('--check', action='store_true'); ap.add_argument('--list', action='store_true')
+    ap.add_argument('--replace'); ap.add_argument('--known'); ap.add_argument('--anyway', action='store_true'); ap.add_argument('--always', action='append', default=[])
+    ap.add_argument('--minutes', type=float, default=15); ap.add_argument('--port', type=int, default=9090)
+    a = ap.parse_args()
+    os.makedirs(BOX, exist_ok=True)
+    files = a.files or ([] if a.check or a.list else sorted(os.path.join(BOX, f) for f in os.listdir(BOX) if f.lower().endswith('.epub') and not f.startswith('.')))
+    swap = [l.rstrip('\n').split('\t') for l in open(a.replace, encoding='utf-8') if '\t' in l] if a.replace else []
+    if swap and not a.known: ap.error('--replace needs --known')
+    todo, done = [], set()
+    for f in files:
+        if not f.lower().endswith('.epub'): print('Skipped (the reader takes only EPUB this way):', os.path.basename(f)); continue
+        data = open(f, 'rb').read()
+        try: todo.append((f, data) + epub_names(data, f))
+        except Exception: print('Skipped (not a whole EPUB):', os.path.basename(f))
+    if not (todo or a.check or a.list): print('Nothing to send. Put EPUB books in', BOX); return 0
+    print('Waiting for the reader. On it: Calibre wireless > search > tap this Mac.', flush=True)
+    c, ip = wait_for_reader(a.port, a.minutes)
+    if not c: print('The reader did not connect.'); return 2
+    r, bad = Reader(c), 0
+    info = r.hello(); print('Connected to %s (%.1f GB free)' % (info.get('deviceName') or info.get('deviceKind') or 'the reader', r.free / 1e9), flush=True)
+    try:
+        have = {b.get('lpath') for b in r.books()}
+        if swap:
+            hidden = {n for o, n in swap if o not in have and n not in a.always}
+            skip = [t for t in todo if safe_name(t[0]) in hidden and safe_name(t[0]) not in have]
+            if skip and not a.anyway:
+                todo = [t for t in todo if t not in skip]
+                print('Not sent, to avoid doubles (their old copies are not in the folder the reader shows): %d' % len(skip), flush=True)
+        if a.list: print('\n'.join(sorted(x for x in have if x)) or 'Its Calibre folder is empty.')
+        if a.check: todo.append(('x4link-wireless-test.epub', test_book(), 'Wireless test', 'x4link'))
+        for i, (f, data, title, author) in enumerate(todo, 1):
+            name = safe_name(f)
+            try:
+                if name in have and r.fetch(name) == data: print('Already there:', title); done.add(name); continue
+                if r.free and len(data) > r.free: raise Refused('not enough space')
+                got = r.send(data, name, title, author, i, len(todo)); same = r.fetch(got) == data
+                print(('Sent and checked: ' if same else 'SENT BUT NOT THE SAME: ') + title, flush=True); bad += not same
+                if same and got == name: done.add(name)
+                if a.check and f == 'x4link-wireless-test.epub':
+                    r.delete(got); gone = got not in {b.get('lpath') for b in r.books()}
+                    print('Test book removed again.' if gone else 'TEST BOOK STILL THERE: ' + got); bad += not gone
+            except Refused as e: print('Refused by the reader:', title, '-', e); bad += 1
+        for old, new in swap:
+            if old not in have or safe_name(new) not in done: continue
+            try:
+                if r.fetch(old) != open(os.path.join(a.known, old), 'rb').read(): print('Kept (not the copy I know):', old); continue
+                r.delete(old); print('Old copy removed:', old, flush=True)
+            except (Refused, FileNotFoundError) as e: print('Kept:', old, '-', e)
+    finally: r.bye()
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    try: sys.exit(main())
+    except KeyboardInterrupt: sys.exit('Stopped.')
+    except (OSError, ValueError, KeyError) as e: sys.exit('Stopped: %s' % e)

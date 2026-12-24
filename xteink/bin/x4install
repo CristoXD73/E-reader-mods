@@ -1,0 +1,129 @@
+#!/usr/bin/python3
+"""x4install: the first install on the X4 Pro, over the cable. Later versions go over Wi-Fi (x4 update).
+
+Waits for the reader, then puts build/x4pro.bin into the second, empty program slot, checks it,
+and only then tells the reader to start from there. Xteink's software in the first slot is not touched.
+
+  x4install [MINUTES]    wait this long for the reader (60)
+  x4install --back       start Xteink's software again
+"""
+import glob, hashlib, os, struct, subprocess, sys, tempfile, time, zlib
+
+HOME = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+PROGRAM = os.path.join(HOME, "build", "x4pro.bin")
+BACKUP = os.path.join(HOME, "backup", "original.bin")
+SERIAL = "DC:0A:69:4C:A5:E0"
+TABLE, CHOICE, SLOT2, SLOT_SIZE = 0x8000, 0xE000, 0x7F0000, 0x7E0000
+
+
+def say(*words):
+    print(time.strftime("%H:%M:%S"), *words, flush=True)
+
+
+def port():
+    """Our reader's port, and nobody else's."""
+    found = subprocess.run(["ioreg", "-p", "IOUSB", "-l", "-w0"], capture_output=True, text=True).stdout
+    ports = glob.glob("/dev/cu.usbmodem*")
+    return ports[0] if SERIAL in found and len(ports) == 1 else None
+
+
+def wait_port(seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        if port():
+            time.sleep(1.5)
+            if port():
+                return port()
+        time.sleep(0.5)
+    return None
+
+
+def esptool(*args, after="no_reset"):
+    done = subprocess.run([os.path.join(HOME, "venv/bin/python"), "-W", "ignore", "-m", "esptool", "--chip", "esp32s3",
+                           "--port", port() or "none", "--baud", "921600", "--after", after, *args],
+                          capture_output=True, text=True, timeout=240)
+    if done.returncode:
+        raise OSError((done.stdout + done.stderr).strip().splitlines()[-1])
+    return done.stdout
+
+
+def read(at, size):
+    with tempfile.TemporaryDirectory() as folder:
+        out = os.path.join(folder, "part")
+        esptool("read_flash", hex(at), hex(size), out)
+        return open(out, "rb").read()
+
+
+def keep_trying(what, job, times=6):
+    """The magnetic plug loses contact easily; each step can simply be done again."""
+    for n in range(times):
+        try:
+            return job()
+        except (OSError, subprocess.TimeoutExpired) as e:
+            say(f"{what}: {e}. Trying again.")
+            if not wait_port(300):
+                break
+    sys.exit(f"{what} did not work. The reader still starts with what it had.")
+
+
+def entry(sequence):
+    """One start choice, as the chip's own start-up program wants it."""
+    number = struct.pack("<I", sequence)
+    return number + b"\xff" * 24 + struct.pack("<I", zlib.crc32(number, 0xFFFFFFFF) & 0xFFFFFFFF)
+
+
+def choices(data):
+    out = []
+    for at in (0, 0x1000):
+        sequence = struct.unpack("<I", data[at:at + 4])[0]
+        good = sequence != 0xFFFFFFFF and data[at + 28:at + 32] == entry(sequence)[28:]
+        out.append(sequence if good else 0)
+    return out
+
+
+def choose(slot):
+    """Makes the reader start from slot 1 or 2: a higher number, in the older of the two places."""
+    now = choices(keep_trying("Reading the start choice", lambda: read(CHOICE, 0x2000)))
+    sequence = max(now) + 1
+    while (sequence - 1) % 2 != slot - 1:
+        sequence += 1
+    place = CHOICE + 0x1000 * now.index(min(now))
+    with tempfile.NamedTemporaryFile(suffix=".bin") as f:
+        f.write(entry(sequence).ljust(0x1000, b"\xff"))
+        f.flush()
+        keep_trying("Writing the start choice", lambda: esptool("write_flash", hex(place), f.name))
+    after = choices(keep_trying("Checking the start choice", lambda: read(CHOICE, 0x2000)))
+    if max(after) != sequence:
+        sys.exit("The start choice did not take. The reader still starts with what it had.")
+    keep_trying("Restarting", lambda: esptool("flash_id", after="hard_reset"))
+
+
+def main():
+    args = sys.argv[1:]
+    original = open(BACKUP, "rb").read()
+    say("Waiting for the reader on the cable.")
+    if not wait_port(60 * (float(args[0]) if args and args[0][0].isdigit() else 60)):
+        sys.exit("The reader did not show up on the cable.")
+    say("Found it.")
+    table = keep_trying("Reading its layout", lambda: read(TABLE, 0x1000))
+    if table != original[TABLE:TABLE + 0x1000]:
+        sys.exit("Its layout is not the one in the backup. Nothing was changed.")
+    if "--back" in args:
+        choose(1)
+        say("It starts Xteink's software again.")
+        return
+    program = open(PROGRAM, "rb").read()
+    if program[:1] != b"\xe9" or b"CROSSPOINT-BOARD-V1:x4pro;" not in program or b"X4LINK1" not in program:
+        sys.exit("build/x4pro.bin is not our program for the X4 Pro.")
+    if len(program) > SLOT_SIZE:
+        sys.exit("The program does not fit.")
+    say("Copying the new software into the empty slot.")
+    keep_trying("Copying", lambda: esptool("write_flash", hex(SLOT2), PROGRAM))
+    say("Checking it.")
+    keep_trying("Checking", lambda: esptool("verify_flash", hex(SLOT2), PROGRAM))
+    choose(2)
+    say("Installed:", hashlib.sha256(program).hexdigest()[:12])
+
+
+if __name__ == "__main__":
+    main()

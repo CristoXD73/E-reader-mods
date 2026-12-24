@@ -1,0 +1,29 @@
+# Downloaded or built here; get them again with the steps in README.md
+/firmware/
+/simulator/
+/venv/
+/pio/
+/release/
+/sdcard/
+/backup/
+/apps/
+/send-to-reader/
+/X4 Pro.app/
+/build.log
+/build-x4pro.log
+/build/
+/link/link.key
+/link/LinkKey.generated.h
+/link/last-address
+/link/Build.generated.h
+# Ours
+!/.gitignore
+!/sim.ini
+!/bin/x4sim
+!/bin/x4link
+!/bin/x4
+!/bin/x4build
+!/link/
+!/link/MacLink.*
+!/link/key.py
+!/bin/x4install

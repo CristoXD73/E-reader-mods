@@ -1,0 +1,11 @@
+#!/bin/zsh
+# Builds the program for the real X4 Pro. Result: build/x4pro.bin. Install it with bin/x4 update (Wi-Fi).
+set -e -o pipefail
+H=${0:A:h:h}
+export PLATFORMIO_CORE_DIR=$H/pio PLATFORMIO_SETTING_ENABLE_TELEMETRY=no PATH=$H/pio/venv313/bin:$PATH
+cd $H/firmware
+pio run -e x4pro_ours > $H/build-x4pro.log 2>&1 || { grep -E 'error|Error|undefined' $H/build-x4pro.log | head -30; exit 1; }
+mkdir -p $H/build
+cp .pio/build/x4pro_ours/firmware.bin $H/build/x4pro.bin
+grep -E 'RAM:|Flash:' $H/build-x4pro.log
+ls -l $H/build/x4pro.bin

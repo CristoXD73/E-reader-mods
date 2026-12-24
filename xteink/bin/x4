@@ -1,0 +1,512 @@
+#!/usr/bin/python3
+"""x4: run the real Xteink X4 Pro from this Mac, over Wi-Fi.
+
+  x4 status                      is it there; battery, screen, memory card
+  x4 list [FOLDER]               what is on its card
+  x4 put FILE... FOLDER          copy files to it (each is read back and compared)
+  x4 get FILE [HERE]             copy a file from it
+  x4 remove PATH [--all]         delete (--all: a folder with everything in it)
+  x4 move FROM TO                rename or move
+  x4 folder PATH                 make a folder
+  x4 books FOLDER                bring /Books up to date with a folder of books here
+       --replace LIST --known D  old name<TAB>new name; an old copy goes only if it is the same as in D
+  x4 wallpaper IMAGE             make this the sleeping screen
+  x4 screen [FILE]               picture of its screen
+  x4 tap X Y [MS]                touch it (0,0 is top left; 480 x 800 upright)
+  x4 swipe X1 Y1 X2 Y2 [MS]      drag a finger (MS over 700: hold it there first)
+  x4 key back|confirm|next|prev  press
+  x4 open home|library|manga|wordle|files|settings|BOOK
+  x4 draw [SECONDS|off]          the home page draws itself (20 seconds unless told otherwise, then remembered);
+                                 off: no longer when the reader is switched on
+  x4 light 0-100                 front light
+  x4 home CITY LAT LON           the town its owner lives in; nearby finds count as home
+  x4 settings [NAME...]          read settings
+  x4 set NAME=NUMBER...          change settings
+  x4 wake [MINUTES] | sleep | restart
+  x4 update [FILE]               install a new version of its program (build/x4pro.bin)
+
+Asleep, it looks for this Mac about every 30 minutes; --wait MINUTES waits for that.
+--patient waits until nobody has used it for two minutes. On the cable it looks every 3 minutes.
+It only listens to the key in link/link.key, which never leaves this Mac and the reader.
+"""
+import errno, hashlib, hmac, json, os, select, socket, struct, subprocess, sys, tempfile, time
+
+HOME = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+KEY = os.path.join(HOME, "link", "link.key")
+LAST = os.path.join(HOME, "link", "last-address")
+PORT, MAC_PORT, CHUNK = 8135, 8136, 16384
+
+
+class X4Error(Exception):
+    pass
+
+
+class Asleep(X4Error):
+    pass
+
+
+class Hello(X4Error):
+    """The reader was there but hung up during the hello."""
+
+
+def seal(key, *parts):
+    return hmac.new(key, b"".join(parts), hashlib.sha256).digest()
+
+
+# --- Finding it ---------------------------------------------------------------------------
+
+def is_reader(text):
+    return text.startswith(b"X4LINK1 ") and b"simulator" not in text
+
+
+def find(wait):
+    """Its address: the last one if it answers there, else whoever answers or calls out."""
+    fixed = os.environ.get("X4_HOST")
+    if fixed:
+        return fixed
+    try:
+        last = open(LAST).read().strip()
+    except OSError:
+        last = None
+    ear = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    ear.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    ear.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+    ear.bind(("", MAC_PORT))
+    start = time.time()
+    end, told = start + max(6, wait * 60), False
+    try:
+        while True:
+            # Knocking at the address of a sleeping reader makes this Mac give up on it for a while.
+            knock = time.time() < start + 5
+            for place in filter(None, (last if knock else None, "255.255.255.255")):
+                try:
+                    ear.sendto(b"X4LINK?", (place, PORT))
+                except OSError:
+                    pass
+            if select.select([ear], [], [], 1)[0]:
+                text, (address, _) = ear.recvfrom(200)
+                if is_reader(text):
+                    if address != last:
+                        with open(LAST, "w") as f:
+                            f.write(address)
+                    return address
+            if time.time() > end:
+                raise X4Error("The reader does not answer. It is asleep, off, or not on this Wi-Fi. "
+                              "Asleep, it looks for this Mac every 30 minutes: add --wait 35.")
+            if wait and not told and time.time() > end - wait * 60 + 6:
+                print("Waiting for the reader to look for this Mac...", flush=True)
+                told = True
+    finally:
+        ear.close()
+
+
+# --- The link -----------------------------------------------------------------------------
+
+class Link:
+    def __init__(self, address):
+        end = time.time() + 5
+        while True:
+            try:
+                self.s = socket.create_connection((address, int(os.environ.get("X4_PORT", PORT))), 8)
+                break
+            except OSError as e:
+                # Just out of a nap: this Mac still remembers that nobody was at that address.
+                if time.time() > end or e.errno not in (errno.EHOSTDOWN, errno.EHOSTUNREACH):
+                    raise X4Error(f"Cannot connect to the reader: {e}")
+                time.sleep(0.2)
+        self.s.settimeout(30)
+        self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        try:
+            master = bytes.fromhex(open(KEY).read().strip())
+        except OSError:
+            raise X4Error("No key here yet. bin/x4build makes it.")
+        try:
+            greeting, theirs, mine = self._read(8), self._read(16), os.urandom(16)
+            self.s.sendall(mine + seal(master, b"mac", theirs, mine))
+        except (X4Error, OSError):
+            raise Hello("The reader hung up before saying hello.")
+        if greeting != b"X4LINK1\n":
+            raise X4Error("Something else answered in its place.")
+        try:
+            proof = self._read(32)
+        except X4Error:
+            raise Hello("The reader does not accept this Mac's key.")
+        if not hmac.compare_digest(proof, seal(master, b"reader", mine, theirs)):
+            raise X4Error("That is not our reader: it does not know the key.")
+        self.key = seal(master, b"session", theirs, mine)
+        self.sent = self.got = 0
+
+    def _read(self, n):
+        out = b""
+        while len(out) < n:
+            try:
+                part = self.s.recv(n - len(out))
+            except OSError as e:
+                raise X4Error(f"The connection to the reader broke: {e}")
+            if not part:
+                raise X4Error("The reader closed the connection.")
+            out += part
+        return out
+
+    def send(self, kind, data):
+        head = struct.pack("<I", len(data)) + kind
+        try:
+            self.s.sendall(head + data + seal(self.key, b"M", struct.pack("<Q", self.sent), head, data)[:16])
+        except OSError as e:
+            raise X4Error(f"The connection to the reader broke: {e}")
+        self.sent += 1
+
+    def receive(self):
+        head = self._read(5)
+        size = struct.unpack("<I", head[:4])[0]
+        if size > CHUNK:
+            raise X4Error("The reader sent something unreadable.")
+        data, theirs = self._read(size), self._read(16)
+        if not hmac.compare_digest(theirs, seal(self.key, b"R", struct.pack("<Q", self.got), head, data)[:16]):
+            raise X4Error("A message from the reader was damaged or forged.")
+        self.got += 1
+        return head[4:5], data
+
+    def answer(self, on_data=None):
+        """The next answer; data before it goes to on_data."""
+        while True:
+            kind, data = self.receive()
+            if kind == b"D":
+                on_data(data)
+                continue
+            reply = json.loads(data)
+            if "percent" in reply:
+                print(f"  {reply['percent']} %", flush=True)
+                continue
+            if "error" in reply:
+                raise (Asleep if reply["error"] == "asleep" else X4Error)(f"The reader says: {reply['error']}")
+            return reply
+
+    def ask(self, job, on_data=None, **more):
+        self.send(b"J", json.dumps(dict(more, do=job)).encode())
+        return self.answer(on_data)
+
+    def close(self):
+        self.s.close()
+
+
+class Reader:
+    """One connection, opened again after a nap turned into a full start."""
+
+    def __init__(self, wait=0):
+        self.wait, self.link = wait, None
+
+    def connect(self):
+        """Waking up, the reader starts afresh and drops whoever was just saying hello: that is worth another try."""
+        end = time.time() + 20
+        while not self.link:
+            address = find(self.wait)
+            try:
+                self.link = Link(address)
+            except Hello:
+                if time.time() > end:
+                    raise
+                time.sleep(3.5)  # after a failed hello it refuses everybody for 3 seconds
+        return self.link
+
+    def close(self):
+        if self.link:
+            self.link.close()
+        self.link = None
+
+    def ask(self, job, on_data=None, **more):
+        try:
+            return self.connect().ask(job, on_data, **more)
+        except Asleep:
+            print("It is asleep; waking it up.", flush=True)
+            self.wake(10)
+            return self.connect().ask(job, on_data, **more)
+
+    def not_reading(self):
+        """Returns once it is asleep, or untouched for two minutes (five with a book open)."""
+        told = False
+        while True:
+            status = self.connect().ask("status")
+            if status["state"] == "nap" or status.get("idle", 0) >= (300 if "Reader" in status["screen"] else 120):
+                return
+            if not told:
+                print("Somebody is using it; waiting.", flush=True)
+                told = True
+            self.close()
+            time.sleep(30)
+
+    def wake(self, minutes):
+        was = self.connect().ask("status")["state"]
+        self.link.ask("wake", minutes=minutes)
+        if was == "nap":
+            self.back(lambda s: s["state"] == "awake", 60)
+            self.link.ask("wake", minutes=minutes)  # the full start has forgotten the minutes
+
+    def back(self, good, seconds):
+        """After a restart: connect again, and check that it is what it should be."""
+        self.close()
+        end = time.time() + seconds
+        time.sleep(3)
+        while time.time() < end:
+            try:
+                status = self.connect().ask("status")
+                if good(status):
+                    return status
+            except X4Error:
+                pass
+            self.close()
+            time.sleep(1)
+        raise X4Error("The reader did not come back in time.")
+
+    # --- Files ---
+
+    def list(self, folder):
+        lines = []
+        self.ask("list", lines.append, path=folder)
+        return [json.loads(l) for l in b"".join(lines).decode("utf-8", "replace").splitlines() if l]
+
+    def exists(self, path):
+        folder, name = os.path.split(path)
+        try:
+            return any(e["name"] == name for e in self.list(folder or "/"))
+        except X4Error:
+            return False
+
+    def put(self, data, path):
+        link = self.connect()
+        go = link.ask("put", path=path, size=len(data), sha256=hashlib.sha256(data).hexdigest())
+        if not go.get("go"):
+            raise X4Error("The reader did not start taking the file.")
+        for at in range(0, len(data), CHUNK):
+            link.send(b"D", data[at:at + CHUNK])
+        link.answer()
+
+    def get(self, path):
+        parts = []
+        self.ask("get", parts.append, path=path)
+        return b"".join(parts)
+
+    def hash(self, path):
+        return self.ask("hash", path=path)["sha256"]
+
+    def settings(self):
+        parts = []
+        self.ask("settings", parts.append)
+        return json.loads(b"".join(parts))
+
+    def screen(self):
+        parts = []
+        head = self.ask("screen")
+        self.link.answer(parts.append)
+        return head, b"".join(parts)
+
+
+# --- Pictures -----------------------------------------------------------------------------
+
+def bmp(width, height, gray):
+    """8-bit gray BMP, rows from the top."""
+    pad = -width % 4
+    rows = b"".join(gray[y * width:(y + 1) * width] + b"\0" * pad for y in range(height - 1, -1, -1))
+    palette = b"".join(bytes((i, i, i, 0)) for i in range(256))
+    offset = 54 + len(palette)
+    return (b"BM" + struct.pack("<IHHI", offset + len(rows), 0, 0, offset) +
+            struct.pack("<IiiHHIIiiII", 40, width, height, 1, 8, 0, len(rows), 2835, 2835, 256, 0) + palette + rows)
+
+
+def upright(head, raw):
+    """The panel's bits as the picture a person sees."""
+    w, h, turn = head["width"], head["height"], head["orientation"]
+    stride = w // 8
+    bits = [bytearray(255 if raw[y * stride + (x >> 3)] >> (7 - (x & 7)) & 1 else 0 for x in range(w)) for y in range(h)]
+    if turn == 0:      # upright: turned a quarter
+        return h, w, b"".join(bytes(bits[h - 1 - x][y] for x in range(h)) for y in range(w))
+    if turn == 2:      # upright, upside down
+        return h, w, b"".join(bytes(bits[x][w - 1 - y] for x in range(h)) for y in range(w))
+    if turn == 1:      # on its side, clockwise
+        return w, h, b"".join(bytes(reversed(bits[h - 1 - y])) for y in range(h))
+    return w, h, b"".join(bytes(r) for r in bits)
+
+
+def convert(source, target, kind, *more):
+    done = subprocess.run(["sips", "-s", "format", kind, *more, source, "--out", target], capture_output=True, text=True)
+    if done.returncode:
+        raise X4Error("Cannot convert that picture: " + done.stderr.strip())
+
+
+def wallpaper_bmp(path):
+    with tempfile.TemporaryDirectory() as folder:
+        out = os.path.join(folder, "sleep.bmp")
+        convert(path, out, "bmp", "-z", "800", "480")
+        return open(out, "rb").read()
+
+
+# --- Commands -----------------------------------------------------------------------------
+
+def show_status(s):
+    where = {"nap": "asleep, looking for the Mac"}.get(s["state"], "awake")
+    print(f"{s['version']}, {where}" + (f", screen {s['screen']}" if s.get("screen") else ""))
+    print(f"battery {s['battery']} %{', on the cable' if s['cable'] else ''}; Wi-Fi {s['signal']} dBm; "
+          f"card {'%.1f GB' % (s['cardSize'] / 1e9) if s['card'] else 'NOT READABLE'}; "
+          f"up {s['up']} s; free memory {s['freeMemory'] // 1024} KB (lowest {s['lowestMemory'] // 1024})"
+          + (f"; program in {s['slot']}" if "slot" in s else "")
+          + (f"; taps waited up to {s['slowest']} ms during files" if s.get("slowest") else "")
+          + (f"; greys {s['greys']}" if s.get("greys") else ""))
+
+
+def bring_books(reader, folder, swap_file, known):
+    """New and changed books go over; old names in the list go away once the new one is safely there."""
+    swap = {}
+    if swap_file:
+        swap = dict(l.rstrip("\n").split("\t")[:2] for l in open(swap_file) if "\t" in l)
+    there = {e["name"]: e["size"] for e in reader.list("/Books")} if reader.exists("/Books") else {}
+    here = sorted(n for n in os.listdir(folder) if n.lower().endswith(".epub") and not n.startswith("."))
+    sent = same = gone = 0
+    for name in here:
+        data = open(os.path.join(folder, name), "rb").read()
+        path = "/Books/" + name
+        if there.get(name) == len(data) and reader.hash(path) == hashlib.sha256(data).hexdigest():
+            same += 1
+        else:
+            reader.put(data, path)
+            sent += 1
+            print("Copied and checked:", name, flush=True)
+    for old, new in swap.items():
+        if old not in there or old == new or new not in here:
+            continue
+        ours = os.path.join(known, old) if known else ""
+        if os.path.isfile(ours) and reader.hash("/Books/" + old) == hashlib.sha256(open(ours, "rb").read()).hexdigest():
+            reader.ask("remove", path="/Books/" + old)
+            gone += 1
+        else:
+            print("Kept, because it is not the copy I know:", old)
+    print(f"{sent} copied, {same} were already right, {gone} old names removed.")
+
+
+def pixels(args, n):
+    if len(args) < n:
+        raise X4Error("That needs %d numbers." % n)
+    values = [float(a) for a in args]
+    return [v / (479 if i % 2 == 0 else 799) for i, v in enumerate(values[:n])], values[n:]
+
+
+def update(reader, path):
+    data = open(path, "rb").read()
+    if data[:1] != b"\xe9" or b"CROSSPOINT-BOARD-V1:x4pro;" not in data or b"X4LINK1" not in data:
+        raise X4Error("That is not our program for the X4 Pro; the reader would lose its link to this Mac.")
+    before = reader.ask("status")
+    print("Sending the new version...", flush=True)
+    reader.put(data, "/update.bin")
+    print("Installing it...", flush=True)
+    reader.ask("update", path="/update.bin")
+    show_status(reader.back(lambda s: s["slot"] != before["slot"], 90))
+    print("Updated.")
+
+
+def main():
+    args, wait = sys.argv[1:], 0
+    if "--wait" in args:
+        i = args.index("--wait")
+        wait = float(args[i + 1])
+        del args[i:i + 2]
+    patient = "--patient" in args
+    if patient:
+        args.remove("--patient")
+    if not args or args[0] in ("help", "-h", "--help"):
+        print(__doc__.strip())
+        return
+    name, rest = args[0], args[1:]
+    reader = Reader(wait)
+    try:
+        if patient:
+            reader.not_reading()
+        if name == "status":
+            show_status(reader.ask("status"))
+        elif name == "list":
+            for e in sorted(reader.list(rest[0] if rest else "/"), key=lambda e: (not e["dir"], e["name"].lower())):
+                print(f"{'folder' if e['dir'] else '%9d' % e['size']:>9}  {e['name']}")
+        elif name == "put" and len(rest) >= 2:
+            for file in rest[:-1]:
+                target = rest[-1].rstrip("/") + "/" + os.path.basename(file)
+                reader.put(open(file, "rb").read(), target)
+                print("Copied and checked:", target, flush=True)
+        elif name == "get" and rest:
+            here = rest[1] if len(rest) > 1 else os.path.basename(rest[0])
+            data = reader.get(rest[0])
+            with open(here, "wb") as f:
+                f.write(data)
+            print(here, len(data))
+        elif name == "remove" and rest:
+            reader.ask("remove", path=rest[0], all="--all" in rest)
+            print("Deleted.")
+        elif name == "move" and len(rest) == 2:
+            reader.ask("move", path=rest[0], to=rest[1])
+            print("Done.")
+        elif name == "folder" and rest:
+            reader.ask("folder", path=rest[0])
+            print("Done.")
+        elif name == "books" and rest:
+            option = lambda n: rest[rest.index(n) + 1] if n in rest else None
+            bring_books(reader, rest[0], option("--replace"), option("--known"))
+        elif name == "wallpaper" and rest:
+            reader.put(wallpaper_bmp(rest[0]), "/sleep.bmp")
+            reader.ask("set", values={"sleepScreen": 2})
+            print("Set. It shows when the reader sleeps.")
+        elif name == "log":
+            print(reader.ask("log")["log"])
+        elif name == "screen":
+            head, raw = reader.screen()
+            target = os.path.abspath(rest[0] if rest else "x4-screen.png")
+            with tempfile.NamedTemporaryFile(suffix=".bmp") as f:
+                f.write(bmp(*upright(head, raw)))
+                f.flush()
+                convert(f.name, target, "png")
+            print(target, head["screen"])
+        elif name == "tap":
+            (x, y), more = pixels(rest, 2)
+            reader.ask("tap", x=x, y=y, ms=int(more[0]) if more else 0)
+        elif name == "swipe":
+            (x, y, x2, y2), more = pixels(rest, 4)
+            reader.ask("swipe", x=x, y=y, x2=x2, y2=y2, ms=int(more[0]) if more else 0)
+        elif name == "home" and len(rest) == 3:
+            reader.ask("home", city=rest[0], lat=float(rest[1]), lon=float(rest[2]))
+            print("Saved.")
+        elif name == "key" and rest:
+            reader.ask("key", key=rest[0])
+        elif name == "open" and rest:
+            reader.ask("open", what=rest[0])
+        elif name == "draw":
+            if rest:
+                seconds = 0 if rest[0] == "off" else int(rest[0])
+                reader.put(b"%d\n" % seconds, "/.crosspoint/etch.txt")
+            if rest != ["off"]:
+                reader.ask("open", what="draw")
+        elif name == "light" and rest:
+            reader.ask("light", percent=int(rest[0]))
+        elif name == "settings":
+            for key, value in sorted(reader.settings().items()):
+                if not rest or key in rest:
+                    print(f"{key} = {json.dumps(value)}")
+        elif name == "set" and rest:
+            reader.ask("set", values={k: json.loads(v) for k, v in (r.split("=", 1) for r in rest)})
+            print("Saved.")
+        elif name == "wake":
+            reader.wake(int(rest[0]) if rest else 10)
+            show_status(reader.ask("status"))
+        elif name in ("sleep", "restart"):
+            reader.ask(name)
+            print("Done.")
+        elif name == "update":
+            update(reader, rest[0] if rest else os.path.join(HOME, "build", "x4pro.bin"))
+        else:
+            raise X4Error(f"I don't know '{' '.join(args)}'. See: x4 help")
+    finally:
+        reader.close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (X4Error, OSError, ValueError) as e:
+        sys.exit(str(e))
+    except KeyboardInterrupt:
+        sys.exit(1)

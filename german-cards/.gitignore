@@ -1,0 +1,7 @@
+# your own progress stays on this Mac
+data/
+# bought game pictures: private use on this Mac, never publish
+app/art/
+xteink-books/
+reader/German.cards
+reader/test/out/

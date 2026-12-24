@@ -1,0 +1,253 @@
+#!/usr/bin/python3
+"""x4sim: run and drive the virtual Xteink X4 Pro.
+
+  x4sim start [--dark]           start it (--dark: in a dark room, to see the front light)
+  x4sim stop | restart           shut it down | shut it down and start it
+  x4sim status                   is it running, and what is on its screen
+  x4sim tap X Y [MS]             touch the screen (0,0 is top left; 480 x 800 upright)
+  x4sim swipe X1 Y1 X2 Y2 [MS]   drag a finger
+  x4sim left | right [MS]        page button on the left | right side
+  x4sim home | power [MS]        Home key | power button (hold power 1500 to sleep)
+  x4sim room dark | day          dark room or daylight around it
+  x4sim screenshot [FILE]        save the screen as a PNG (--device: with the body around it)
+  x4sim run 'SCRIPT'             input script, for example '0:TAP:240,350;900:HOME'
+  x4sim add BOOK...              copy books onto its SD card
+  x4sim log [LINES]              what the firmware is saying
+  x4sim build                    build it again after changing firmware/ or simulator/
+  x4sim reset                    forget settings and reading places; books stay
+
+Mouse and keys in the window: click the screen, the Home key and the buttons on the sides.
+Left/right arrows are the page buttons, H is Home, P is power, N turns the room light off and on.
+Its SD card is the folder sdcard/. The real X4 Pro is never touched.
+"""
+import os, plistlib, re, shutil, signal, socket, subprocess, sys, time
+
+HOME = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+FIRMWARE = os.path.join(HOME, "firmware")
+BUILT = os.path.join(FIRMWARE, ".pio/build/simulator_x4_pro/program")
+APP = os.path.join(HOME, "X4 Pro.app")                      # made by "x4sim build"; can be double-clicked
+PROGRAM = os.path.join(APP, "Contents/MacOS/X4 Pro")
+CARD = os.path.join(HOME, "sdcard")
+RUN = f"/tmp/x4sim-{os.getuid()}"      # short: macOS limits socket names to 104 letters
+CONTROL, LOG = (os.path.join(RUN, n) for n in ("control", "log"))
+
+
+class SimError(Exception):
+    pass
+
+
+def ensure_run_dir():
+    os.makedirs(RUN, mode=0o700, exist_ok=True)
+    if os.path.islink(RUN) or os.lstat(RUN).st_uid != os.getuid():
+        raise SimError(f"{RUN} belongs to someone else")
+
+
+def pid():
+    """Found by its path, so a double-clicked one counts too."""
+    listing = subprocess.run(["ps", "-axo", "pid=,stat=,command="], capture_output=True, text=True).stdout
+    for line in listing.splitlines():
+        number, state, command = line.split(None, 2)
+        if command.startswith(PROGRAM) and not state.startswith("Z"):
+            return int(number)
+    return None
+
+
+def send(message):
+    if not pid():
+        raise SimError("The virtual X4 Pro is not running. Start it with: x4sim start")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+        for _ in range(50):
+            try:
+                s.sendto(message.encode(), CONTROL)
+                return
+            except OSError:            # waking up: the program is starting anew
+                time.sleep(0.1)
+    raise SimError("The virtual X4 Pro does not answer. Try: x4sim restart")
+
+
+def log_text():
+    try:
+        return open(LOG, errors="replace").read()
+    except OSError:
+        return ""
+
+
+def wait_for(pattern, start=0, seconds=20):
+    end = time.time() + seconds
+    while time.time() < end:
+        found = re.search(pattern, log_text()[start:])
+        if found:
+            return found
+        if not pid():
+            raise SimError("It stopped by itself. Its last words:\n" + log_text()[-1500:])
+        time.sleep(0.1)
+    raise SimError(f"Waited {seconds} s for: {pattern}")
+
+
+def start(args):
+    if pid():
+        print("Already running.")
+        return
+    if not os.path.exists(PROGRAM):
+        raise SimError("Not built yet. Run: x4sim build")
+    ensure_run_dir()
+    os.makedirs(os.path.join(CARD, "books"), exist_ok=True)
+    open(LOG, "w").close()
+    extra = {"CROSSPOINT_SIM_ROOM": "dark" if "--dark" in args else "day"}
+    extra.update({k: v for k, v in os.environ.items() if k.startswith("CROSSPOINT_SIM_")})
+    command = ["open", "-n", APP, "--stdout", LOG, "--stderr", LOG]
+    for key, value in extra.items():
+        command += ["--env", f"{key}={value}"]
+    subprocess.run(command, check=True)
+    for _ in range(100):
+        if pid():
+            break
+        time.sleep(0.1)
+    wait_for(r"Entering activity: (?!Boot)\w+")
+    print("Running.")
+
+
+def stop():
+    n = pid()
+    if not n:
+        print("Not running.")
+        return
+    send("0:QUIT")
+    for _ in range(40):
+        if not pid():
+            break
+        time.sleep(0.1)
+    else:
+        os.kill(n, signal.SIGTERM)
+    print("Stopped.")
+
+
+def screen_name(text):
+    """Follow the firmware's log: screens open on top of each other (Pushed) and close again (Popped)."""
+    stack, pushing = ["?"], False
+    for event, name in re.findall(r"\[ACT\] (Pushed|Popped|Entering activity: (\w+))", text):
+        if event == "Pushed":
+            pushing = True
+        elif event == "Popped":
+            stack = stack[:-1] or ["?"]
+        else:
+            stack = stack + [name] if pushing else stack[:-1] + [name]
+            pushing = False
+    return stack[-1]
+
+
+def status():
+    if not pid():
+        print("Not running.")
+        return
+    text = log_text()
+    words = re.findall(r"SCREEN: (.*)", text)
+    print("Running. Screen:", screen_name(text))
+    if words:
+        print(words[-1])
+
+
+def screenshot(args):
+    device = "--device" in args
+    names = [a for a in args if not a.startswith("--")]
+    target = os.path.abspath(names[0] if names else "x4pro.png")
+    raw = os.path.join(RUN, "shot.device.bmp" if device else "shot.bmp")
+    if os.path.exists(raw):
+        os.unlink(raw)
+    start_at = len(log_text())
+    send(f"0:SHOT:{raw}")
+    wait_for(r"Saved screenshot: " + re.escape(raw), start_at, 10)
+    done = subprocess.run(["sips", "-s", "format", "png", raw, "--out", target], capture_output=True, text=True)
+    os.unlink(raw)
+    if done.returncode:
+        raise SimError(done.stderr.strip())
+    print(target)
+
+
+def make_app():
+    os.makedirs(os.path.dirname(PROGRAM), exist_ok=True)
+    fresh = PROGRAM + ".new"                 # a running one keeps its old file
+    shutil.copy2(BUILT, fresh)
+    os.replace(fresh, PROGRAM)
+    with open(os.path.join(APP, "Contents/Info.plist"), "wb") as f:
+        plistlib.dump({
+            "CFBundleName": "X4 Pro", "CFBundleDisplayName": "X4 Pro", "CFBundleExecutable": "X4 Pro",
+            "CFBundleIdentifier": "local.x4pro.simulator", "CFBundlePackageType": "APPL",
+            "CFBundleShortVersionString": "1.0", "NSHighResolutionCapable": True,
+            "LSEnvironment": {"CROSSPOINT_SIM_SD": CARD, "CROSSPOINT_SIM_CONTROL": CONTROL,
+                              "CROSSPOINT_SIM_SCREEN_TEXT": "1", "CROSSPOINT_SIM_WINDOW_SCALE": "0.8"},
+        }, f)
+    os.makedirs(os.path.join(CARD, "books"), exist_ok=True)
+    ensure_run_dir()
+    subprocess.run(["codesign", "--force", "--sign", "-", APP], capture_output=True, check=True)
+
+
+def build():
+    env = dict(os.environ, PLATFORMIO_CORE_DIR=os.path.join(HOME, "pio"), PLATFORMIO_SETTING_ENABLE_TELEMETRY="no")
+    done = subprocess.run([os.path.join(HOME, "pio/venv313/bin/pio"), "run", "-e", "simulator_x4_pro"], cwd=FIRMWARE, env=env,
+                          capture_output=True, text=True)
+    text = done.stdout + done.stderr
+    open(os.path.join(HOME, "build.log"), "w").write(text)
+    if done.returncode:
+        lines = [l for l in text.splitlines() if re.search(r"error|Undefined|referenced from", l)]
+        raise SimError("The build failed:\n" + "\n".join(lines[:20]) + "\nAll of it: build.log")
+    make_app()
+    print("Built.")
+
+
+def reset():
+    if pid():
+        raise SimError("Stop it first: x4sim stop")
+    for name in (".crosspoint", ".simulator-nvs"):
+        shutil.rmtree(os.path.join(CARD, name), ignore_errors=True)
+    print("Settings and reading places forgotten.")
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] in ("help", "-h", "--help"):
+        print(__doc__.strip())
+        return
+    name, rest = args[0], args[1:]
+    hold = f":{int(rest[0])}" if rest and rest[0].isdigit() else ""
+    if name == "start":
+        start(rest)
+    elif name == "stop":
+        stop()
+    elif name == "restart":
+        stop()
+        start(rest)
+    elif name == "status":
+        status()
+    elif name in ("tap", "swipe"):
+        need = 2 if name == "tap" else 4
+        if len(rest) not in (need, need + 1):
+            raise SimError(f"{name} needs {need} numbers, and optionally how long in ms")
+        send(f"0:{name.upper()}:" + ",".join(str(int(n)) for n in rest))
+    elif name in ("left", "right", "home", "power"):
+        send("0:" + {"left": "UP", "right": "DOWN"}.get(name, name.upper()) + hold)
+    elif name == "room" and rest and rest[0] in ("dark", "day"):
+        send("ROOM:" + rest[0].upper())
+    elif name == "screenshot":
+        screenshot(rest)
+    elif name == "run" and rest:
+        send(rest[0])
+    elif name == "add" and rest:
+        os.makedirs(os.path.join(CARD, "books"), exist_ok=True)
+        for book in rest:
+            print("Added", os.path.basename(shutil.copy(book, os.path.join(CARD, "books"))))
+    elif name == "log":
+        print("\n".join(log_text().splitlines()[-(int(rest[0]) if rest else 40):]))
+    elif name == "build":
+        build()
+    elif name == "reset":
+        reset()
+    else:
+        raise SimError(f"I don't know '{' '.join(args)}'. See: x4sim help")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except SimError as e:
+        sys.exit(str(e))
