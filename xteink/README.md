@@ -3,6 +3,9 @@
 The real reader runs our own version since 2026-12-22 and is controlled over Wi-Fi with `bin/x4`
 (see `ARRIVAL.md`, "Our own version"). The rest of this page is about the virtual one on the Mac.
 
+Recent firmware optimizations, tried in a separate local test copy, are in `OPTIMIZATIONS.md`.
+They are not part of `firmware-changes.diff` or `freeink-sdk-changes.diff`.
+
 ## The virtual one
 
 Runs the real CrossPoint 2.1.0 firmware code on the Mac, inside a drawn X4 Pro. It is CrossPoint's
