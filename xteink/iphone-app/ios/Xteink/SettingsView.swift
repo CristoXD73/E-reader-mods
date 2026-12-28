@@ -13,47 +13,46 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Link")
-                    .font(.system(size: 28, weight: .semibold))
+                    .font(Look.font(30, .light))
                 Text("This app talks to \(model.readerName) itself, over Wi-Fi. Keys stay in the Keychain and are never built into the app.")
                     .foregroundStyle(Color(white: 0.62))
-                    .font(.system(size: 15))
+                    .font(Look.font(15))
 
                 field("Reader name", text: $model.readerName, prompt: "Xteink")
                 Text("This name is used everywhere the reader is named, and it stays after the app is closed.")
-                    .font(.system(size: 13))
+                    .font(Look.font(13))
                     .foregroundStyle(Color(white: 0.62))
 
                 field("Reader address, if you know it", text: $model.readerHost, prompt: "192.168.0.19")
                 Text("Leave this empty to try 192.168.0.19 and then each address on this Wi-Fi. A typed address is tried first.")
-                    .font(.system(size: 13))
+                    .font(Look.font(13))
                     .foregroundStyle(Color(white: 0.62))
 
                 pairBlock
 
                 keyBlock("Reader link key", text: $model.linkKeyText, kind: "link", help: "Paste the 64-character link key, or import link.key.")
-                keyBlock("Find My private key", text: $model.findPrivateText, kind: "findPrivate", help: "Import private.key. It stays on this device.")
                 keyBlock("Find My public key", text: $model.findPublicText, kind: "findPublic", help: "Import public.key so the app can hear the reader nearby.")
 
                 Button("Save") { model.saveSettings() }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).tint(Look.bone).foregroundStyle(Look.ink)
                     .frame(maxWidth: .infinity)
 
                 Text(model.status)
-                    .font(.system(size: 14))
+                    .font(Look.font(14))
                     .foregroundStyle(Color(white: 0.72))
                     .padding(.top, 6)
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("What this device can do")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(Look.font(17, .medium))
                     Text("Send finds \(model.readerName) on this Wi-Fi and copies files over the reader's own link. Pictures are made to fit the screen here. The file and photo pickers are the system ones.")
-                        .font(.system(size: 14))
+                        .font(Look.font(14))
                         .foregroundStyle(Color(white: 0.62))
                     Text(ReaderRadio.doorbellNote)
-                        .font(.system(size: 14))
+                        .font(Look.font(14))
                         .foregroundStyle(Color(white: 0.62))
-                    Text("Apple's Find My location history cannot be fetched on this iPhone or Mac. When the reader is reachable over Wi-Fi or heard over Bluetooth, the app records this device's own place as the last known location.")
-                        .font(.system(size: 14))
+                    Text("Find saves this phone's own place each time it reaches the reader. Apple does not let apps read Find My.")
+                        .font(Look.font(14))
                         .foregroundStyle(Color(white: 0.62))
                 }
                 .padding(16)
@@ -64,7 +63,7 @@ struct SettingsView: View {
             .padding(.bottom, 28)
         }
         .padding(.bottom, 108)
-        .background(Color.black.ignoresSafeArea())
+        .background(Look.ink.ignoresSafeArea())
         .foregroundStyle(.white)
         .fileImporter(isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } }), allowedContentTypes: [.data, .plainText, .item]) { result in
             guard let kind = importing, case .success(let url) = result else { return }
@@ -78,9 +77,9 @@ struct SettingsView: View {
     private var pairBlock: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Pair with the reader")
-                .font(.system(size: 17, weight: .semibold))
+                .font(Look.font(17, .medium))
             Text("On the reader open Settings, Connectivity, Pair iPhone. Then tap Pair iPhone here. Both screens show a number.")
-                .font(.system(size: 13))
+                .font(Look.font(13))
                 .foregroundStyle(Color(white: 0.62))
             if !pairCode.isEmpty {
                 Text(pairCode)
@@ -89,7 +88,7 @@ struct SettingsView: View {
             }
             if !pairNote.isEmpty {
                 Text(pairNote)
-                    .font(.system(size: 14))
+                    .font(Look.font(14))
                     .foregroundStyle(Color(white: 0.72))
             }
             if pairing {
@@ -97,7 +96,7 @@ struct SettingsView: View {
                     .buttonStyle(.glass)
             } else {
                 Button("Pair iPhone") { startPairing() }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).tint(Look.bone).foregroundStyle(Look.ink)
             }
         }
         .padding(16)
@@ -153,7 +152,7 @@ struct SettingsView: View {
 
     private func field(_ title: String, text: Binding<String>, prompt: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 13)).foregroundStyle(Color(white: 0.62))
+            Text(title).font(Look.font(13)).foregroundStyle(Color(white: 0.62))
             TextField(prompt, text: text)
                 .textFieldStyle(.plain)
                 #if os(iOS)
@@ -168,7 +167,7 @@ struct SettingsView: View {
 
     private func keyBlock(_ title: String, text: Binding<String>, kind: String, help: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 13)).foregroundStyle(Color(white: 0.62))
+            Text(title).font(Look.font(13)).foregroundStyle(Color(white: 0.62))
             SecureField(help, text: text)
                 .textFieldStyle(.plain)
                 .padding(14)

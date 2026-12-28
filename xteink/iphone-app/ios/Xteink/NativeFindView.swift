@@ -4,10 +4,10 @@ import CoreLocation
 
 struct NativeFindView: View {
     @EnvironmentObject var model: AppModel
-    @State private var stays: [Sighting] = []
-    @State private var problem = ""
-    @State private var battery: Int?
-    @State private var jobNote = ""
+    @ObservedObject private var reader = ReaderWatch.shared
+    @ObservedObject var find: DeviceFind
+    @State private var places: [Sighting] = []
+    @State private var showPlaces = false
     @State private var position: MapCameraPosition = .automatic
 
     var body: some View {
@@ -15,177 +15,125 @@ struct NativeFindView: View {
             map
             sheet
         }
-        .background(Color.black.ignoresSafeArea())
-        .foregroundStyle(.white)
-        .onAppear { reload(freshReader: true) }
-        .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 8_000_000_000)
-                if model.tab == .find { reload(freshReader: false) }
-            }
-        }
+        .background(Look.ink.ignoresSafeArea())
+        .onAppear { load(); find.listenNearby() }
+        .onReceive(NotificationCenter.default.publisher(for: LocationHistory.changed)) { _ in load() }
     }
 
-    @ViewBuilder
     private var map: some View {
-        if stays.isEmpty {
-            ZStack {
-                Color(red: 0.10, green: 0.10, blue: 0.09)
-                GridBackground()
-                VStack(spacing: 8) {
-                    Image(systemName: "location.slash")
-                        .font(.system(size: 28, weight: .semibold))
-                    Text("No location yet")
-                        .font(.system(size: 20, weight: .semibold))
-                    Text("A place is saved when this device can reach \(model.readerName) or hear it nearby.")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color(white: 0.7))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
+        Map(position: $position) {
+            if let last = places.first {
+                let spot = CLLocationCoordinate2D(latitude: last.lat, longitude: last.lon)
+                if last.acc > 100 {
+                    MapCircle(center: spot, radius: Double(last.acc)).foregroundStyle(Look.bone.opacity(0.15))
                 }
-                .padding(.bottom, 280)
+                Marker(model.readerName, systemImage: "book.closed", coordinate: spot).tint(Look.ink)
             }
-            .ignoresSafeArea()
-        } else {
-            Map(position: $position) {
-                ForEach(stays) { stay in
-                    Marker(stay.name, coordinate: CLLocationCoordinate2D(latitude: stay.lat, longitude: stay.lon))
-                }
-            }
-            .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
-            .ignoresSafeArea()
         }
+        .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+        .safeAreaPadding(.bottom, 270)
+        .ignoresSafeArea()
     }
 
     private var sheet: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Capsule()
-                .fill(Color.black.opacity(0.18))
-                .frame(width: 40, height: 4)
-                .frame(maxWidth: .infinity)
-            Text(stays.first?.name ?? "No location yet")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Color(white: 0.12))
-            Text(subtitle)
-                .font(.system(size: 15))
-                .foregroundStyle(Color(white: 0.32))
-            if !problem.isEmpty {
-                Text(problem)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color(red: 0.55, green: 0.18, blue: 0.12))
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(places.first?.name ?? "No place yet").font(Look.font(26, .light)).lineLimit(2)
+                Text(about).font(Look.font(15)).foregroundStyle(Look.ink.opacity(0.65))
             }
-            if let battery {
-                Text("Battery \(battery)%")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.2))
+            Button { busy ? find.stopPing() : find.ping() } label: {
+                HStack(spacing: 10) {
+                    if busy { ProgressView().tint(Look.bone) } else { Image(systemName: "light.max") }
+                    Text(busy ? "Stop" : "Flash its light")
+                }
+                .font(Look.font(18, .medium))
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .foregroundStyle(Look.bone)
+                .background(Look.ink, in: Capsule())
             }
-            HStack(spacing: 8) {
-                Button("Ping") { ping() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.black)
-                Button("Wake") { wake() }
-                    .buttonStyle(.bordered)
-                Button("Look again") { reload(freshReader: true) }
-                    .buttonStyle(.bordered)
+            .buttonStyle(.plain)
+            if !words.isEmpty {
+                Text(words).font(Look.font(15)).foregroundStyle(Look.ink.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
             }
-            if !jobNote.isEmpty {
-                Text(jobNote)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color(white: 0.32))
-            }
-            if stays.isEmpty {
-                Text("Last 10 locations")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.12))
-                Text("None yet.")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Color(white: 0.38))
-            } else {
-                Text("Last 10 locations")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.12))
-                ForEach(Array(stays.prefix(10))) { stay in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(stay.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(white: 0.12))
-                        Text(Self.when(stay.t)).font(.system(size: 13)).foregroundStyle(Color(white: 0.38))
+            if places.count > 1 {
+                Button { withAnimation(.snappy) { showPlaces.toggle() } } label: {
+                    HStack {
+                        Text("Earlier places")
+                        Spacer()
+                        Image(systemName: "chevron.down").rotationEffect(.degrees(showPlaces ? 180 : 0))
                     }
+                    .font(Look.font(15, .medium))
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if showPlaces {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(places.dropFirst()) { place in
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(place.name).lineLimit(1)
+                                    Spacer()
+                                    Text(Self.when(place.t)).foregroundStyle(Look.ink.opacity(0.6))
+                                }
+                                .font(Look.font(15))
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 180)
                 }
             }
         }
-        .padding(18)
-        .padding(.bottom, 118)
+        .foregroundStyle(Look.ink)
+        .padding(20)
+        .padding(.bottom, 74)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(red: 0.91, green: 0.89, blue: 0.85), in: UnevenRoundedRectangle(topLeadingRadius: 28, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 28))
-    }
-
-    private var subtitle: String {
-        if let stay = stays.first {
-            return "Seen \(Self.when(stay.t))"
-        }
-        return "A place is saved when this device can reach the reader or hear it nearby."
-    }
-
-    private func reload(freshReader: Bool) {
-        DispatchQueue.global().async {
-            let snap = model.deviceFind.snapshot()
-            let reader = freshReader ? model.deviceFind.readerStatus() : [:]
-            let job = model.deviceFind.jobStatus()
-            let history = LocationHistory.shared.all().suffix(10).reversed()
-            DispatchQueue.main.async {
-                stays = Array(history)
-                problem = snap["problem"] as? String ?? ""
-                if let value = reader["battery"] as? Int { battery = value }
-                if let step = job["step"] as? String, !step.isEmpty {
-                    jobNote = step == "failed" ? (job["why"] as? String ?? "No answer") : step.capitalized
-                }
-                if let first = stays.first {
-                    position = .region(MKCoordinateRegion(
-                        center: CLLocationCoordinate2D(latitude: first.lat, longitude: first.lon),
-                        span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
-                    ))
-                }
-            }
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28).fill(Look.bone).ignoresSafeArea(edges: .bottom)
         }
     }
 
-    private func ping() {
-        model.deviceFind.ping()
-        jobNote = "Waiting"
+    private var busy: Bool {
+        switch find.step {
+        case .calling, .waiting, .waking, .flashing: return true
+        default: return false
+        }
     }
 
-    private func wake() {
-        model.deviceFind.wake()
-        jobNote = "Waiting"
+    private var about: String {
+        guard let last = places.first else {
+            return "This phone saves the place each time it reaches \(model.readerName)."
+        }
+        var text = "Last here \(Self.when(last.t))"
+        if last.source == LocationHistory.fromReader { text = "Around here \(Self.when(last.t))" }
+        if let battery = reader.battery { text += " · \(battery)%" }
+        return text
+    }
+
+    private var words: String {
+        switch find.step {
+        case .idle, .stopped: return ""
+        case .calling: return "Calling it."
+        case .waiting: return "It's asleep. It flashes as soon as it checks in, up to 30 minutes on battery. Keep this open."
+        case .waking: return "Found it. Waking it up."
+        case .flashing: return "Flashing now. Look for the light."
+        case .done: return "It flashed. Not seen it? Flash it again."
+        case .failed(let why): return why
+        }
+    }
+
+    private func load() {
+        let before = places.first?.id
+        places = Array(LocationHistory.shared.all().suffix(10).reversed())
+        guard let first = places.first, first.id != before else { return }
+        let span = first.acc > 1000 ? 0.12 : 0.012
+        position = .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: first.lat, longitude: first.lon),
+                                              span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)))
     }
 
     private static func when(_ t: TimeInterval) -> String {
         let date = Date(timeIntervalSince1970: t)
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
-    }
-}
-
-private struct GridBackground: View {
-    var body: some View {
-        Canvas { context, size in
-            let step: CGFloat = 28
-            var path = Path()
-            var x: CGFloat = 0
-            while x <= size.width {
-                path.move(to: CGPoint(x: x, y: 0))
-                path.addLine(to: CGPoint(x: x, y: size.height))
-                x += step
-            }
-            var y: CGFloat = 0
-            while y <= size.height {
-                path.move(to: CGPoint(x: 0, y: y))
-                path.addLine(to: CGPoint(x: size.width, y: y))
-                y += step
-            }
-            context.stroke(path, with: .color(.white.opacity(0.06)), lineWidth: 1)
-        }
-        .ignoresSafeArea()
+        if Date().timeIntervalSince(date) < 90 { return "just now" }
+        return date.formatted(.relative(presentation: .named))
     }
 }

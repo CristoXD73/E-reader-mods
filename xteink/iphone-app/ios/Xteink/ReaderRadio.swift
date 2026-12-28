@@ -15,7 +15,7 @@ final class ReaderRadio: NSObject, CBCentralManagerDelegate, CLLocationManagerDe
     private var scanning = false
     var onPlace: ((CLLocation) -> Void)?
 
-    static let doorbellNote = "This iPhone and this Mac cannot send the Bluetooth wake call. Apple only lets apps advertise a name and service IDs, and the Xteink listens for manufacturer data. Wake the reader, or wait until it joins Wi-Fi on its own."
+    static let doorbellNote = "A sleeping reader checks in on its own about every 30 minutes on battery. Its power button wakes it at once."
 
     func start() {
         locator.delegate = self

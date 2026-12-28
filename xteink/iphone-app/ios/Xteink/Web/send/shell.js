@@ -36,7 +36,7 @@ async function refreshThumb() {
   } catch { /* keep the last thumbnail */ }
 }
 async function look(ring) {
-  $("mine").classList.add("looking"); $("connect").disabled = true; if (ring) { $("there").textContent = "Calling your Xteink"; $("thereabout").textContent = "It listens every 30 seconds while it sleeps."; }
+  $("mine").classList.add("looking"); $("connect").disabled = true; if (ring) { $("there").textContent = "Calling your Xteink"; $("thereabout").textContent = "If it is asleep, its power button wakes it at once."; }
   try { tell(await ask(ring ? "/ring" : "/state", ring ? {} : undefined)); if (ring && !there.there) say(there.why || "Your Xteink did not answer"); } catch (e) { tell({ there: false }); say(e.message); }
 }
 $("connect").onclick = () => { if (there?.there) { tab("send"); if (!now().items.some(i => i.state === "ready")) $("pick").click(); } else look(true); };

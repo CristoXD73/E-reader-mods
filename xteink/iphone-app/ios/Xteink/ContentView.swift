@@ -2,12 +2,12 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
-    @Namespace private var glassNS
+    @Environment(\.scenePhase) private var scenePhase
     @State private var sendNative = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.black.ignoresSafeArea()
+            Look.ink.ignoresSafeArea()
 
             if model.tab != .find && model.tab != .control && model.tab != .link {
                 sendPane
@@ -21,14 +21,17 @@ struct ContentView: View {
             }
 
             if model.tab == .find {
-                NativeFindView()
+                NativeFindView(find: model.deviceFind)
             }
 
             if model.tab == .link {
                 SettingsView()
             }
 
-            glassTabBar
+            tabBar
+        }
+        .onChange(of: watching, initial: true) { _, on in
+            on ? ReaderWatch.shared.begin() : ReaderWatch.shared.end()
         }
         .onAppear {
             #if targetEnvironment(simulator)
@@ -53,38 +56,34 @@ struct ContentView: View {
         }
     }
 
-    private var glassTabBar: some View {
-        GlassEffectContainer(spacing: 18) {
-            HStack(spacing: 6) {
-                tabButton(.send, "Send", "square.and.arrow.up")
-                tabButton(.control, "Control", "rectangle.and.hand.point.up.left")
-                tabButton(.find, "Find", "location")
-                tabButton(.link, "Link", "key")
-            }
-            .padding(6)
-            .glassEffect(.regular.interactive(), in: .capsule)
+    /// The reader is only kept busy while its screen or place is shown.
+    private var watching: Bool { scenePhase == .active && (model.tab == .control || model.tab == .find) }
+
+    private var tabBar: some View {
+        HStack(spacing: 4) {
+            tabButton(.send, "Send")
+            tabButton(.control, "Control")
+            tabButton(.find, "Find")
+            tabButton(.link, "Link")
         }
+        .padding(5)
+        .background(Look.raised, in: Capsule())
+        .overlay(Capsule().strokeBorder(Look.bone.opacity(0.12)))
         .padding(.horizontal, 16)
-        .padding(.bottom, 10)
+        .padding(.bottom, 6)
     }
 
-    private func tabButton(_ tab: AppTab, _ title: String, _ icon: String) -> some View {
-        Button {
-            model.select(tab)
-        } label: {
-            VStack(spacing: 3) {
-                Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
-                Text(title)
-                    .font(.system(size: 10, weight: .semibold))
-            }
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .foregroundStyle(model.tab == tab ? Color.white : Color.white.opacity(0.72))
+    private func tabButton(_ tab: AppTab, _ title: String) -> some View {
+        let on = model.tab == tab
+        return Button { model.select(tab) } label: {
+            Text(title)
+                .font(Look.font(16, on ? .medium : .regular))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(on ? Look.ink : Look.bone.opacity(0.72))
+                .background(on ? Look.bone : .clear, in: Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .glassEffect(model.tab == tab ? .regular.tint(.white.opacity(0.18)).interactive() : .clear.interactive(), in: .capsule)
-        .glassEffectID(tab.rawValue, in: glassNS)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

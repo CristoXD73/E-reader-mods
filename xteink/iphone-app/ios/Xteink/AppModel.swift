@@ -15,7 +15,6 @@ final class AppModel: ObservableObject {
     @Published var readerHost: String
     @Published var readerName: String
     @Published var linkKeyText: String
-    @Published var findPrivateText: String
     @Published var findPublicText: String
     @Published var status = "Starting"
     @Published var sendURL: URL?
@@ -35,14 +34,12 @@ final class AppModel: ObservableObject {
         readerHost = defaults.string(forKey: "readerHost") ?? ""
         readerName = defaults.string(forKey: "readerName")?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Xteink"
         linkKeyText = KeychainStore.loadText(KeychainStore.linkKeyAccount)
-        findPrivateText = KeychainStore.loadText(KeychainStore.findPrivateAccount)
         findPublicText = KeychainStore.loadText(KeychainStore.findPublicAccount)
-        deviceSend.hostHint = { [weak self] in self?.readerHost ?? "" }
-        deviceSend.linkKey = { [weak self] in X4Key.parse(self?.linkKeyText ?? "") ?? Data() }
         deviceSend.readerName = { [weak self] in self?.readerName ?? "Xteink" }
-        deviceSend.onSeen = { [weak self] in self?.noteReaderSeen(source: "Reachable over Wi-Fi") }
-        deviceFind.hostHint = { [weak self] in self?.readerHost ?? "" }
-        deviceFind.linkKey = { [weak self] in X4Key.parse(self?.linkKeyText ?? "") ?? Data() }
+        ReaderHub.shared.hostHint = { [weak self] in self?.readerHost ?? "" }
+        ReaderHub.shared.linkKey = { [weak self] in X4Key.parse(self?.linkKeyText ?? "") ?? Data() }
+        ReaderWatch.shared.onSeen = { [weak self] in self?.noteReaderSeen(source: "Reachable over Wi-Fi") }
+        ReaderWatch.shared.onConnected = { [weak self] link in self?.deviceFind.readPlace(link) }
         deviceFind.publicKey = { [weak self] in Self.findPublic(self?.findPublicText ?? "") }
         deviceFind.readerName = { [weak self] in self?.readerName ?? "Xteink" }
         deviceFind.onSeen = { [weak self] source in self?.noteReaderSeen(source: source) }
@@ -84,7 +81,6 @@ final class AppModel: ObservableObject {
         UserDefaults.standard.set(readerHost, forKey: "readerHost")
         UserDefaults.standard.set(readerName, forKey: "readerName")
         KeychainStore.saveText(KeychainStore.linkKeyAccount, linkKeyText)
-        KeychainStore.saveText(KeychainStore.findPrivateAccount, findPrivateText)
         KeychainStore.saveText(KeychainStore.findPublicAccount, findPublicText)
         if let pub = Optional(Self.findPublic(findPublicText)), pub.count == 28 {
             ReaderRadio.shared.watch(publicKey: pub)
@@ -98,7 +94,6 @@ final class AppModel: ObservableObject {
         let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? data.base64EncodedString()
         switch kind {
         case "link": linkKeyText = text
-        case "findPrivate": findPrivateText = text
         case "findPublic": findPublicText = data.count == 28 ? data.base64EncodedString() : text
         default: break
         }
@@ -106,6 +101,7 @@ final class AppModel: ObservableObject {
     }
 
     func noteReaderSeen(source: String) {
+        guard Thread.isMainThread else { return DispatchQueue.main.async { self.noteReaderSeen(source: source) } }
         lastSeenSource = source
         lastSeenAt = Date()
         ReaderRadio.shared.requestPlaceIfNeeded()
@@ -121,7 +117,7 @@ final class AppModel: ObservableObject {
     }
 
     private func readyStatus() -> String {
-        if X4Key.parse(linkKeyText) == nil { return "Import the reader's link key. It stays in the Keychain." }
+        if X4Key.parse(linkKeyText) == nil { return "Pair the reader first." }
         return "Ready to talk to \(readerName) on this Wi-Fi."
     }
 

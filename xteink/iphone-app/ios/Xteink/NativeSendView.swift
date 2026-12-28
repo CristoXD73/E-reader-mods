@@ -21,10 +21,8 @@ struct NativeSendView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Send")
-                        .font(.system(size: 28, weight: .semibold))
+                        .font(Look.font(30, .light))
                     Spacer()
-                    Button("Find") { model.select(.find) }
-                        .buttonStyle(.glass)
                 }
 
                 screen
@@ -32,10 +30,10 @@ struct NativeSendView: View {
                     .frame(maxWidth: .infinity)
 
                 Text(label)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(Look.font(17, .medium))
                     .frame(maxWidth: .infinity)
                 Text(about)
-                    .font(.system(size: 14))
+                    .font(Look.font(14))
                     .foregroundStyle(Color(white: 0.62))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -47,29 +45,29 @@ struct NativeSendView: View {
                     Button(readyCount == 0 ? "Connect" : (readyCount == 1 ? "Send" : "Send \(readyCount)")) {
                         if readyCount == 0 { refresh(force: true) } else { sendReady() }
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).tint(Look.bone).foregroundStyle(Look.ink)
                     .frame(maxWidth: .infinity)
                     .disabled(busy)
                 }
 
                 if items.isEmpty {
                     Text("Books, pictures, comics and fonts added here are made to fit \(model.readerName) first.")
-                        .font(.system(size: 14))
+                        .font(Look.font(14))
                         .foregroundStyle(Color(white: 0.62))
                 } else {
                     ForEach(items) { item in
                         HStack(spacing: 12) {
                             look(item.look)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(item.title).font(.system(size: 16, weight: .semibold))
+                                Text(item.title).font(Look.font(16, .medium))
                                 Text(line(item))
-                                    .font(.system(size: 13))
+                                    .font(Look.font(13))
                                     .foregroundStyle(Color(white: 0.62))
                             }
                             Spacer()
                             if !["queued", "sending", "checking"].contains(item.state) {
                                 Button("Remove") { drop(item.id) }
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(Look.font(13, .medium))
                             }
                         }
                         .padding(12)
@@ -79,7 +77,7 @@ struct NativeSendView: View {
 
                 if !note.isEmpty {
                     Text(note)
-                        .font(.system(size: 13))
+                        .font(Look.font(13))
                         .foregroundStyle(Color(white: 0.62))
                 }
             }
@@ -87,7 +85,7 @@ struct NativeSendView: View {
             .padding(.top, 18)
             .padding(.bottom, 120)
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(Look.ink.ignoresSafeArea())
         .foregroundStyle(.white)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
@@ -163,7 +161,6 @@ struct NativeSendView: View {
                     let asleep = status["asleep"] as? Bool == true
                     label = name
                     about = battery.map { "Battery \($0)%. \(asleep ? "Asleep, and listening." : "Awake, on your Wi-Fi.")" } ?? (asleep ? "Asleep, and listening." : "Awake, on your Wi-Fi.")
-                    model.noteReaderSeen(source: "Reachable over Wi-Fi")
                 } else {
                     label = "\(name) is resting"
                     about = (status["why"] as? String) ?? "Connect looks for it on this Wi-Fi."

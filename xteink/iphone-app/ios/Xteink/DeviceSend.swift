@@ -13,10 +13,7 @@ final class DeviceSend {
     private var lastScreen = EinkImage.page(title: "Xteink", subtitle: "No screen yet")
     private var lastThumbAt = Date.distantPast
     private var hasCapturedScreen = false
-    var hostHint: () -> String = { "" }
-    var linkKey: () -> Data = { Data() }
     var readerName: () -> String = { "Xteink" }
-    var onSeen: () -> Void = {}
     private var lastAsleep = false
     private var lastLabel = "No screen yet"
 
@@ -86,10 +83,8 @@ final class DeviceSend {
         lock.unlock()
         defer { lock.lock() }
         do {
-            let status = try withReader(wait: ring ? 18 : 3) { link in
-                try link.ask("status")
-            }
-            onSeen()
+            let status = try ReaderHub.shared.run(ring ? .full : .quick) { try $0.ask("status") }
+            ReaderWatch.shared.noted(status)
             return [
                 "there": true,
                 "asleep": (status["state"] as? String) == "nap",
@@ -99,8 +94,7 @@ final class DeviceSend {
                 "name": readerName()
             ]
         } catch {
-            var why = error.localizedDescription
-            if ring { why += " " + ReaderRadio.doorbellNote }
+            let why = ReaderHub.shared.paired ? "It is probably asleep. Press its power button, or wait: it checks in on its own." : error.localizedDescription
             return ["there": false, "asleep": false, "battery": NSNull(), "why": why, "name": readerName()]
         }
     }
@@ -148,54 +142,7 @@ final class DeviceSend {
 
     private func travel() {
         do {
-            let key = linkKey()
-            guard key.count == 32 else { throw X4Error.message("Import the reader's link key under Link.") }
-            let link = try X4Link.reach(wait: 18, preferred: hostHint(), key: key)
-            defer { link.close() }
-            let status = try link.ask("status")
-            lock.lock()
-            reader["step"] = "found"
-            reader["battery"] = status["battery"] ?? NSNull()
-            lock.unlock()
-            while true {
-                lock.lock()
-                if stop { lock.unlock(); break }
-                guard let index = items.firstIndex(where: { ($0["state"] as? String) == "queued" }),
-                      let id = items[index]["id"] as? String,
-                      let data = fitted[id],
-                      let path = items[index]["path"] as? String else {
-                    lock.unlock()
-                    break
-                }
-                items[index]["state"] = "sending"
-                let sleep = items[index]["sleep"] as? Bool ?? false
-                lock.unlock()
-                try ensureFolder(link, path: path)
-                try link.put(data, path: path) { [weak self] done, of in
-                    guard let self else { return }
-                    self.lock.lock()
-                    if let i = self.items.firstIndex(where: { $0["id"] as? String == id }) {
-                        self.items[i]["done"] = done
-                        self.items[i]["of"] = of
-                    }
-                    self.lock.unlock()
-                }
-                if sleep {
-                    try link.put(data, path: path.hasPrefix("/.sleep-overlay/") ? "/sleep-overlay.png" : "/sleep.bmp")
-                    _ = try link.ask("set", extra: ["values": ["sleepScreen": path.hasPrefix("/.sleep-overlay/") ? 7 : 2]])
-                }
-                lock.lock()
-                if let i = items.firstIndex(where: { $0["id"] as? String == id }) {
-                    items[i]["state"] = (items[i]["keep"] as? Bool) == true ? "kept" : "sent"
-                    items[i]["there"] = true
-                    items[i]["done"] = items[i]["made"] ?? 0
-                }
-                lock.unlock()
-            }
-            lock.lock()
-            reader["step"] = ""
-            save()
-            lock.unlock()
+            try ReaderHub.shared.run { try self.carry($0) }
         } catch {
             lock.lock()
             reader["step"] = ""
@@ -207,6 +154,54 @@ final class DeviceSend {
             save()
             lock.unlock()
         }
+    }
+
+    private func carry(_ link: X4Link) throws {
+        let status = try link.ask("status")
+        ReaderWatch.shared.noted(status)
+        lock.lock()
+        reader["step"] = "found"
+        reader["battery"] = status["battery"] ?? NSNull()
+        lock.unlock()
+        while true {
+            lock.lock()
+            if stop { lock.unlock(); break }
+            guard let index = items.firstIndex(where: { ($0["state"] as? String) == "queued" }),
+                  let id = items[index]["id"] as? String,
+                  let data = fitted[id],
+                  let path = items[index]["path"] as? String else {
+                lock.unlock()
+                break
+            }
+            items[index]["state"] = "sending"
+            let sleep = items[index]["sleep"] as? Bool ?? false
+            lock.unlock()
+            try ensureFolder(link, path: path)
+            try link.put(data, path: path) { [weak self] done, of in
+                guard let self else { return }
+                self.lock.lock()
+                if let i = self.items.firstIndex(where: { $0["id"] as? String == id }) {
+                    self.items[i]["done"] = done
+                    self.items[i]["of"] = of
+                }
+                self.lock.unlock()
+            }
+            if sleep {
+                try link.put(data, path: path.hasPrefix("/.sleep-overlay/") ? "/sleep-overlay.png" : "/sleep.bmp")
+                _ = try link.ask("set", extra: ["values": ["sleepScreen": path.hasPrefix("/.sleep-overlay/") ? 7 : 2]])
+            }
+            lock.lock()
+            if let i = items.firstIndex(where: { $0["id"] as? String == id }) {
+                items[i]["state"] = (items[i]["keep"] as? Bool) == true ? "kept" : "sent"
+                items[i]["there"] = true
+                items[i]["done"] = items[i]["made"] ?? 0
+            }
+            lock.unlock()
+        }
+        lock.lock()
+        reader["step"] = ""
+        save()
+        lock.unlock()
     }
 
     struct QueueItem: Identifiable {
@@ -269,20 +264,14 @@ final class DeviceSend {
         return (lastScreen, lastAsleep, lastLabel)
     }
 
-    func preview(stable: Bool) throws -> ReaderPreview.Snapshot? {
-        try withReader(wait: 6) { link in
-            let snap = try ReaderPreview.capture(link: link, waitForStable: stable)
-            onSeen()
-            guard let snap else { return nil }
-            lock.lock()
-            lastScreen = snap.png
-            lastAsleep = snap.asleep
-            lastLabel = snap.label
-            lastThumbAt = Date()
-            hasCapturedScreen = true
-            lock.unlock()
-            return snap
-        }
+    func preview() throws {
+        let snap = try ReaderHub.shared.run(.quick) { try ReaderPreview.capture(link: $0) }
+        lock.lock()
+        if let png = snap.png { lastScreen = png; hasCapturedScreen = true }
+        lastAsleep = snap.asleep
+        lastLabel = snap.label
+        lastThumbAt = Date()
+        lock.unlock()
     }
 
     func refreshPlaceholderName() {
@@ -291,40 +280,20 @@ final class DeviceSend {
         refreshPlaceholderIfNeeded()
     }
 
-    func control(_ body: [String: Any]) throws {
-        try withReader(wait: 8) { link in
-            if body["wake"] as? Bool == true {
-                _ = try link.ask("wake", extra: ["minutes": 10])
-            } else if body["sleep"] as? Bool == true {
-                _ = try? link.ask("sleep")
-                _ = try? link.ask("key", extra: ["key": "power"])
-            } else if body["swipe"] as? Bool == true {
-                _ = try link.ask("swipe", extra: [
-                    "x1": body["x1"] ?? 0, "y1": body["y1"] ?? 0,
-                    "x2": body["x2"] ?? 0, "y2": body["y2"] ?? 0
-                ])
-            } else if let key = body["key"] as? String {
-                _ = try link.ask("key", extra: ["key": key])
-            } else if let x = body["x"] as? Double, let y = body["y"] as? Double {
-                _ = try link.ask("tap", extra: ["x": x, "y": y])
-            }
-            return ()
-        }
+    private static func action(_ body: [String: Any]) -> ReaderAction? {
+        func number(_ key: String) -> Double? { (body[key] as? NSNumber)?.doubleValue }
+        if body["sleep"] as? Bool == true { return .sleep }
+        if let key = body["key"] as? String { return key == "home" ? .home : .key(key) }
+        guard let x = number("x") ?? number("x1"), let y = number("y") ?? number("y1") else { return nil }
+        if let x2 = number("x2"), let y2 = number("y2") { return .swipe(x: x, y: y, x2: x2, y2: y2) }
+        return .tap(x: x, y: y, hold: false)
     }
 
     private func refreshScreen(force: Bool) {
         lock.unlock()
         defer { lock.lock() }
         if !force, Date().timeIntervalSince(lastThumbAt) < 60 { return }
-        if let snap = try? preview(stable: true) ?? nil {
-            if snap.png != lastScreen || force {
-                lastScreen = snap.png
-            }
-            lastAsleep = snap.asleep
-            lastLabel = snap.label
-            lastThumbAt = Date()
-            hasCapturedScreen = true
-        }
+        try? preview()
     }
 
     private func refreshPlaceholderIfNeeded() {
@@ -337,14 +306,15 @@ final class DeviceSend {
         let body = json(request)
         lock.unlock()
         defer { lock.lock() }
-        try? control(body)
+        guard let action = Self.action(body) else { return }
+        try? ReaderHub.shared.run(.quick) { try action.perform($0) }
     }
 
     private func mine(fresh: Bool) -> [String: Any] {
         if fresh {
             lock.unlock()
             defer { lock.lock() }
-            if let words = try? withReader(wait: 8, { link -> [[String: Any]] in
+            if let words = try? ReaderHub.shared.run(.quick, { link -> [[String: Any]] in
                 var raw = Data()
                 _ = try link.ask("get", extra: ["path": "/.crosspoint/words.jsonl"], onData: { raw.append($0) })
                 return String(data: raw, encoding: .utf8)?.split(separator: "\n").compactMap {
@@ -357,14 +327,6 @@ final class DeviceSend {
             }
         }
         return ["words": [], "highlights": [], "reading": ["days": [:], "books": []], "at": 0]
-    }
-
-    private func withReader<T>(wait: TimeInterval, _ body: (X4Link) throws -> T) throws -> T {
-        let key = linkKey()
-        guard key.count == 32 else { throw X4Error.message("Import the reader's link key under Link.") }
-        let link = try X4Link.reach(wait: wait, preferred: hostHint(), key: key)
-        defer { link.close() }
-        return try body(link)
     }
 
     private func ensureFolder(_ link: X4Link, path: String) throws {

@@ -11,6 +11,18 @@ enum X4Error: Error, LocalizedError {
     }
 }
 
+/// Answers the app acts on instead of showing.
+enum X4Refusal: Error, LocalizedError {
+    case asleep, busyTouch, wrongKey
+    var errorDescription: String? {
+        switch self {
+        case .asleep: return "The Xteink is asleep."
+        case .busyTouch: return "The Xteink is still busy with the last touch."
+        case .wrongKey: return "The reader has a different key. Pair it again under Link."
+        }
+    }
+}
+
 private enum X4Failure: Error {
     case unreachable, wrongKey, busy
 }
@@ -40,6 +52,9 @@ final class X4Link {
     private var sent: UInt64 = 0
     private var got: UInt64 = 0
     private var hungUp = false
+    /// The connection cannot be used any more. An error the reader itself sent does not break it.
+    private(set) var isBroken = false
+    static let usualPatience = 15
 
     deinit { close() }
 
@@ -60,7 +75,7 @@ final class X4Link {
                 } catch X4Failure.unreachable {
                     return nil
                 } catch X4Failure.wrongKey {
-                    refusal = X4Error.message("The reader at \(host) refused this link key. Pair again, or import its link key under Link.")
+                    refusal = X4Refusal.wrongKey
                     return nil
                 } catch X4Failure.busy {
                     refusal = X4Error.message("The reader is busy with another connection. Try again in a few seconds.")
@@ -79,11 +94,10 @@ final class X4Link {
             if !host.isEmpty, host != "255.255.255.255", !known.contains(host) { known.append(host) }
         }
         for host in known {
-            // No UDP answer proves nothing: Wi-Fi drops those. The full connection decides.
-            let heard = (try? probe(host, timeout: 0.8)) != nil
-            if let link = open(host, seconds: heard ? 5 : 2) { return link }
+            if let link = open(host, seconds: 2) { return link }
             if let refusal { throw refusal }
         }
+        guard wait > 0 else { throw X4Error.message("The Xteink is asleep or away.") }
         if let host = scanLocalSubnet(wait: min(6, max(3, wait / 3)), extraHosts: known), let link = open(host, seconds: 5) {
             return link
         }
@@ -91,7 +105,7 @@ final class X4Link {
            let link = open(host, seconds: 5) {
             return link
         }
-        throw refusal ?? X4Error.message("The Xteink does not answer. Wake it and check it is on this Wi-Fi. Allow Local Network for Xteink in the iPhone's Settings, or type the reader's address under Link.")
+        throw refusal ?? X4Error.message("The Xteink is probably asleep. Press its power button and try again. If it is awake, check that both are on the same Wi-Fi and that Local Network is on for Xteink in the iPhone's Settings.")
     }
 
     private static func connect(host: String, key: Data, seconds: Int) throws -> X4Link {
@@ -135,6 +149,8 @@ final class X4Link {
             let reply = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
             if reply["percent"] != nil { continue }
             if let error = reply["error"] as? String {
+                if error == "asleep" { throw X4Refusal.asleep }
+                if error == "the last touch is not finished" || error == "a button is being pressed" { throw X4Refusal.busyTouch }
                 throw X4Error.message("The Xteink said: \(error)")
             }
             return reply
@@ -144,6 +160,8 @@ final class X4Link {
     func put(_ data: Data, path: String, progress: ((Int, Int) -> Void)? = nil) throws {
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         let go = try ask("put", extra: ["path": path, "size": data.count, "sha256": digest])
+        patience(60)
+        defer { patience(Self.usualPatience) }
         guard (go["go"] as? Bool) == true else { throw X4Error.message("The Xteink did not start taking the file.") }
         var at = 0
         while at < data.count {
@@ -169,18 +187,45 @@ final class X4Link {
             .compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? []
     }
 
-    func screenPNG() throws -> Data {
+    /// The reader's settings come as pieces of one JSON text, then an "ok".
+    func settings() throws -> [String: Any] {
+        var parts = Data()
+        _ = try ask("settings", onData: { parts.append($0) })
+        return (try? JSONSerialization.jsonObject(with: parts) as? [String: Any]) ?? [:]
+    }
+
+    struct Shot {
+        var name: String
+        var width: Int
+        var height: Int
+        var turn: Int
+        var raw: Data
+        func png() throws -> Data { try X4Link.png(self) }
+    }
+
+    func screen() throws -> Shot {
         var raw = Data()
         let head = try ask("screen")
         _ = try answer(onData: { raw.append($0) })
-        return try Self.png(head: head, raw: raw)
+        return Shot(name: head["screen"] as? String ?? "", width: head["width"] as? Int ?? 0,
+                    height: head["height"] as? Int ?? 0, turn: head["orientation"] as? Int ?? 0, raw: raw)
+    }
+
+    /// How long to wait for an answer, in seconds.
+    func patience(_ seconds: Int) {
+        var timeout = timeval(tv_sec: seconds, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     }
 
     private func open(host: String, key: Data, seconds: Int) throws {
         fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
         guard fd >= 0 else { throw X4Error.message("Cannot open a connection to the Xteink.") }
+        patience(4)
         var timeout = timeval(tv_sec: 8, tv_usec: 0)
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        var yes: Int32 = 1
+        // Small messages go out at once, and a closed connection never ends the app.
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &yes, socklen_t(MemoryLayout<Int32>.size))
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         var addr = sockaddr_in()
         addr.sin_family = sa_family_t(AF_INET)
@@ -203,18 +248,17 @@ final class X4Link {
             throw X4Failure.wrongKey
         }
         session = seal(key, parts: [Data("session".utf8), theirs, mine])
-        timeout = timeval(tv_sec: 30, tv_usec: 0)
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        patience(Self.usualPatience)
     }
 
     private func receive() throws -> (UInt8, Data) {
         let head = try read(5)
         let size = head.prefix(4).withUnsafeBytes { $0.load(as: UInt32.self).littleEndian }
-        guard size <= Self.chunk else { throw X4Error.message("The Xteink sent something unreadable.") }
+        guard size <= Self.chunk else { isBroken = true; throw X4Error.message("The Xteink sent something unreadable.") }
         let data = try read(Int(size))
         let theirs = try read(16)
         let mine = seal(session, parts: [Data("R".utf8), u64(got), head, data]).prefix(16)
-        guard theirs == Data(mine) else { throw X4Error.message("A message from the Xteink was damaged.") }
+        guard theirs == Data(mine) else { isBroken = true; throw X4Error.message("A message from the Xteink was damaged.") }
         got += 1
         return (head[4], data)
     }
@@ -226,6 +270,7 @@ final class X4Link {
             let n = Darwin.read(fd, &buffer, count - out.count)
             if n <= 0 {
                 hungUp = n == 0
+                isBroken = true
                 throw X4Error.message("The connection to the Xteink broke.")
             }
             out.append(contentsOf: buffer.prefix(n))
@@ -239,7 +284,7 @@ final class X4Link {
             let base = raw.bindMemory(to: UInt8.self).baseAddress!
             while sent < data.count {
                 let n = Darwin.write(fd, base + sent, data.count - sent)
-                if n <= 0 { throw X4Error.message("The connection to the Xteink broke.") }
+                if n <= 0 { isBroken = true; throw X4Error.message("The connection to the Xteink broke.") }
                 sent += n
             }
         }
@@ -339,34 +384,6 @@ final class X4Link {
         return hosts
     }
 
-    private static func probe(_ host: String, timeout: TimeInterval) throws -> String {
-        let ear = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-        guard ear >= 0 else { throw X4Error.message("No socket") }
-        defer { Darwin.close(ear) }
-        var wait = receiveTimeout(timeout)
-        setsockopt(ear, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
-        for _ in 0..<2 {
-            knock(ear, host: host)
-            var buffer = [UInt8](repeating: 0, count: 200)
-            let got = recvfrom(ear, &buffer, buffer.count, 0, nil, nil)
-            guard got > 0 else { continue }
-            let text = String(bytes: buffer.prefix(Int(got)), encoding: .utf8) ?? ""
-            if text.hasPrefix("X4LINK1 ") { return host }
-        }
-        throw X4Error.message("no")
-    }
-
-    /// A zero `SO_RCVTIMEO` waits forever on Darwin. Keep at least a short wait.
-    private static func receiveTimeout(_ timeout: TimeInterval) -> timeval {
-        let clamped = max(timeout, 0.2)
-        let seconds = Int(clamped)
-        let micros = Int(((clamped - Double(seconds)) * 1_000_000).rounded())
-        if micros >= 1_000_000 {
-            return timeval(tv_sec: seconds + 1, tv_usec: 0)
-        }
-        return timeval(tv_sec: seconds, tv_usec: __darwin_suseconds_t(micros))
-    }
-
     /// A plain connect can wait over a minute when nothing is at the address.
     private static func connect(_ fd: Int32, to addr: inout sockaddr_in, seconds: Int) -> Bool {
         let flags = fcntl(fd, F_GETFL, 0)
@@ -401,37 +418,29 @@ final class X4Link {
         }
     }
 
-    private static func png(head: [String: Any], raw: Data) throws -> Data {
-        let width = head["width"] as? Int ?? 0
-        let height = head["height"] as? Int ?? 0
-        let turn = head["orientation"] as? Int ?? 0
-        guard width > 0, height > 0 else { throw X4Error.message("The screen picture was empty.") }
-        let stride = width / 8
-        var bits = Array(repeating: Array(repeating: UInt8(255), count: width), count: height)
-        for y in 0..<height {
-            for x in 0..<width {
-                let byte = raw[y * stride + (x >> 3)]
-                bits[y][x] = ((byte >> (7 - (x & 7))) & 1) == 1 ? 255 : 0
+    private static func png(_ shot: Shot) throws -> Data {
+        let width = shot.width, height = shot.height, stride = width / 8
+        guard width > 0, height > 0, shot.raw.count >= stride * height else { throw X4Error.message("The screen picture was empty.") }
+        let upright = shot.turn == 0 || shot.turn == 2
+        let outWidth = upright ? height : width, outHeight = upright ? width : height
+        var out = [UInt8](repeating: 0, count: width * height)
+        shot.raw.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            out.withUnsafeMutableBufferPointer { to in
+                for y in 0..<height {
+                    for x in 0..<width where (raw[y * stride + (x >> 3)] >> (7 - UInt8(x & 7))) & 1 == 1 {
+                        let at: Int
+                        switch shot.turn {
+                        case 0: at = x * outWidth + (height - 1 - y)
+                        case 2: at = (width - 1 - x) * outWidth + y
+                        case 1: at = (height - 1 - y) * outWidth + (width - 1 - x)
+                        default: at = y * outWidth + x
+                        }
+                        to[at] = 255
+                    }
+                }
             }
         }
-        let gray: (Int, Int, [UInt8])
-        switch turn {
-        case 0:
-            var out = [UInt8](repeating: 0, count: width * height)
-            for y in 0..<width { for x in 0..<height { out[y * height + x] = bits[height - 1 - x][y] } }
-            gray = (height, width, out)
-        case 2:
-            var out = [UInt8](repeating: 0, count: width * height)
-            for y in 0..<width { for x in 0..<height { out[y * height + x] = bits[x][width - 1 - y] } }
-            gray = (height, width, out)
-        case 1:
-            var out = [UInt8](repeating: 0, count: width * height)
-            for y in 0..<height { for x in 0..<width { out[y * width + x] = bits[height - 1 - y][width - 1 - x] } }
-            gray = (width, height, out)
-        default:
-            gray = (width, height, bits.flatMap { $0 })
-        }
-        return EinkImage.grayPNG(width: gray.0, height: gray.1, pixels: gray.2)
+        return EinkImage.grayPNG(width: outWidth, height: outHeight, pixels: out)
     }
 }
 

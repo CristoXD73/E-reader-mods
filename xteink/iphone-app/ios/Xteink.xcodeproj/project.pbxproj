@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		013540ECE334EBB0F5337702 /* ReaderPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223C37995F6F5C565C301623 /* ReaderPreview.swift */; };
+		A1B8E0C1D2F3405162738401 /* ReaderHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738403 /* ReaderHub.swift */; };
 		0303C46DCC6BC2AC48EEE11E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 840BC45C65392542DE124436 /* Assets.xcassets */; };
 		0F0B1E317211F81F5295828B /* LocalHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E38AD2E3FC6B5D73B944708 /* LocalHTTPServer.swift */; };
 		11032ACB677E79F120D04E0D /* ReaderRadio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DF88E4211930FE74D5F2ED5 /* ReaderRadio.swift */; };
@@ -23,6 +24,7 @@
 		5C3773654A8C68D7AE63DA8D /* FileFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C2D52F07F0FCD711CE4C064 /* FileFit.swift */; };
 		670412B9A23CC05EFDC40A4E /* X4Pair.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD37DFDDA4B6985322C4E9B0 /* X4Pair.swift */; };
 		6AD34180643860745F884674 /* ReaderPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223C37995F6F5C565C301623 /* ReaderPreview.swift */; };
+		A1B8E0C1D2F3405162738402 /* ReaderHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738403 /* ReaderHub.swift */; };
 		6EDF332C5C1768AD79B156C4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A3F11F6962B0DC2DB0312454 /* PrivacyInfo.xcprivacy */; };
 		6EF431566F48E2183CE0345E /* LocationHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CE4FF4180B15CEFF43C766D /* LocationHistory.swift */; };
 		7111BD92853A494ACC74FA18 /* LocalHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E38AD2E3FC6B5D73B944708 /* LocalHTTPServer.swift */; };
@@ -56,6 +58,7 @@
 /* Begin PBXFileReference section */
 		1BF4981AAAB22814C5C46FEF /* NativeSendView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSendView.swift; sourceTree = "<group>"; };
 		223C37995F6F5C565C301623 /* ReaderPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPreview.swift; sourceTree = "<group>"; };
+		A1B8E0C1D2F3405162738403 /* ReaderHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderHub.swift; sourceTree = "<group>"; };
 		2CE4FF4180B15CEFF43C766D /* LocationHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationHistory.swift; sourceTree = "<group>"; };
 		2DF88E4211930FE74D5F2ED5 /* ReaderRadio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderRadio.swift; sourceTree = "<group>"; };
 		35FABAF27FD09F4E25228DCD /* WebPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPane.swift; sourceTree = "<group>"; };
@@ -116,6 +119,7 @@
 				1BF4981AAAB22814C5C46FEF /* NativeSendView.swift */,
 				A3F11F6962B0DC2DB0312454 /* PrivacyInfo.xcprivacy */,
 				223C37995F6F5C565C301623 /* ReaderPreview.swift */,
+				A1B8E0C1D2F3405162738403 /* ReaderHub.swift */,
 				2DF88E4211930FE74D5F2ED5 /* ReaderRadio.swift */,
 				661A18D7C52B9446D638E6AC /* SettingsView.swift */,
 				DC29D574979A0B6924070A78 /* Web */,
@@ -244,6 +248,7 @@
 				C2EA61C99B70442B7452F1FD /* NativeFindView.swift in Sources */,
 				EE3C75C3F4B0D2E41B2C7C85 /* NativeSendView.swift in Sources */,
 				013540ECE334EBB0F5337702 /* ReaderPreview.swift in Sources */,
+				A1B8E0C1D2F3405162738401 /* ReaderHub.swift in Sources */,
 				962AD12375733AD3A9D1A881 /* ReaderRadio.swift in Sources */,
 				E9055CCE6A8F0E52941046A2 /* SettingsView.swift in Sources */,
 				37256DC03CD1B00EE73D1EAF /* WebPane.swift in Sources */,
@@ -270,6 +275,7 @@
 				2089832A37C1FDCBF6C2D8AD /* NativeFindView.swift in Sources */,
 				3CD0BF8FB42904FB9693F7A2 /* NativeSendView.swift in Sources */,
 				6AD34180643860745F884674 /* ReaderPreview.swift in Sources */,
+				A1B8E0C1D2F3405162738402 /* ReaderHub.swift in Sources */,
 				11032ACB677E79F120D04E0D /* ReaderRadio.swift in Sources */,
 				7AD5EE6A834DE4C6ADE0D7FF /* SettingsView.swift in Sources */,
 				E9BBAB12C7EC83549ADAE985 /* WebPane.swift in Sources */,
@@ -289,7 +295,7 @@
 				CODE_SIGN_ENTITLEMENTS = Xteink/Xteink.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				ENABLE_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Xteink/Info.plist;
@@ -437,7 +443,7 @@
 				CODE_SIGN_ENTITLEMENTS = Xteink/Xteink.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				ENABLE_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Xteink/Info.plist;
