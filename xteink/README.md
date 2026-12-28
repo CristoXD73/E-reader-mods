@@ -1,55 +1,74 @@
 # Xteink X4 Pro
 
-The real reader runs our own version since 2026-12-22 and is controlled over Wi-Fi with `bin/x4`
-(see `ARRIVAL.md`, "Our own version"). The rest of this page is about the virtual one on the Mac.
+[CrossPoint](https://github.com/crosspoint-reader/crosspoint-reader) 2.1.0 with my own changes, plus a simulator and tools to control the reader from a Mac.
 
-Recent firmware optimizations, tried in a separate local test copy, are in `OPTIMIZATIONS.md`.
-They are not part of `firmware-changes.diff` or `freeink-sdk-changes.diff`.
+**Just want to try it?** [Download the Mac simulator](https://github.com/CristoXD73/E-reader-mods/releases/tag/x4-pro-simulator-v1.0). No reader or building needed.
 
-## The virtual one
+## What's here
 
-Runs the real CrossPoint 2.1.0 firmware code on the Mac, inside a drawn X4 Pro. It is CrossPoint's
-own simulator plus a device view, live control and real screen delays (`simulator-changes.diff`).
-
-Start it by double-clicking `X4 Pro.app`, or with `bin/x4sim start`. `bin/x4sim help` lists the rest.
-
-| On the real one | In the window |
+| File or folder | What it is |
 |---|---|
-| Touch, swipe | Click, drag |
-| Page buttons on the sides | Click them, or the arrow keys |
-| Home key | Click it, or H |
-| Power (hold to sleep, press to wake) | Click it, or P |
-| Turning off the room light | N |
+| [`firmware-changes.diff`](firmware-changes.diff) | My changes to CrossPoint |
+| [`freeink-sdk-changes.diff`](freeink-sdk-changes.diff) | My changes to the screen and hardware library |
+| [`simulator-changes.diff`](simulator-changes.diff) | My changes to the CrossPoint simulator |
+| [`link/`](link/) | The Wi-Fi link between the reader and the Mac |
+| [`bin/`](bin/) | Command-line tools (below) |
+| [`tools/`](tools/) | Makes the dictionary, the Wordle word list and picture books |
+| [`ARRIVAL.md`](ARRIVAL.md) | Backup, unlock check and install steps, with my notes on each feature |
+| [`OPTIMIZATIONS.md`](OPTIMIZATIONS.md) | Notes on speed and memory work that isn't in the diffs yet |
 
-Its SD card is the folder `sdcard/`; books go in `sdcard/books` (`bin/x4sim add book.epub`).
-It goes to sleep after 10 minutes, like the real one.
+## Tools
 
-## Adding a feature
+| Command | What it does |
+|---|---|
+| `bin/x4` | Controls the real reader over Wi-Fi: files, screenshots, taps, settings, updates |
+| `bin/x4sim` | Starts and controls the simulator |
+| `bin/x4build` | Builds the firmware for the real reader |
+| `bin/x4install` | Installs it by cable the first time |
+| `bin/x4link` | Sends EPUB books through the reader's Calibre Transfer screen |
 
-- **Add-on on the SD card:** a folder in `sdcard/plugins/`, no firmware build. Switch on at
-  Settings > Connectivity > Plugins. How it works: `firmware/docs/sd-plugins.md`.
-- **A new screen or anything deeper:** edit `firmware/src`, then `bin/x4sim build` and
-  `bin/x4sim restart`. How screens are made: `firmware/docs/contributing/touch-and-ui.md`.
-  CrossPoint itself does not accept games, notepads, browsers or PDF, so those stay in our copy.
+`bin/x4 help` and `bin/x4sim help` list every command.
 
-## What it cannot tell you
+## Build it yourself
 
-- Memory: it always reports plenty. The real one has 8 MB extra RAM and far less fast RAM.
-- Speed of heavy work: the Mac is much faster. Only the screen delays are imitated, from the
-  makers' notes on this kind of panel.
-- Ghosting, battery life (always 100%), Bluetooth, real Wi-Fi, and the exact look of the light.
-- Xteink's own software. This is CrossPoint only.
+These steps are for a Mac with [Homebrew](https://brew.sh). Run them inside the `xteink` folder:
 
-## Setting it up again
+```sh
+brew install sdl2-compat
 
-Needs `brew install sdl2-compat`. In this folder:
+# Get CrossPoint and its simulator
+git clone --depth 1 --branch 2.1.0 --recurse-submodules --shallow-submodules https://github.com/crosspoint-reader/crosspoint-reader firmware
+git clone https://github.com/crosspoint-reader/crosspoint-simulator simulator
+git -C simulator checkout 841f1db
 
-    git clone --depth 1 --branch 2.1.0 --recurse-submodules --shallow-submodules https://github.com/crosspoint-reader/crosspoint-reader firmware
-    git clone https://github.com/crosspoint-reader/crosspoint-simulator simulator
-    git -C simulator checkout 841f1db && git -C simulator apply ../simulator-changes.diff
-    git -C firmware apply ../firmware-changes.diff
-    git -C firmware/freeink-sdk apply ../../freeink-sdk-changes.diff
-    ln -s ../sim.ini firmware/platformio.local.ini
-    ln -s ../../link firmware/src/maclink
-    python3 -m venv venv && venv/bin/pip install platformio esptool
-    bin/x4sim build
+# Add my changes
+git -C simulator apply ../simulator-changes.diff
+git -C firmware apply ../firmware-changes.diff
+git -C firmware/freeink-sdk apply ../../freeink-sdk-changes.diff
+ln -s ../sim.ini firmware/platformio.local.ini
+ln -s ../../link firmware/src/maclink
+
+# Build the simulator
+python3 -m venv venv && venv/bin/pip install platformio esptool
+bin/x4sim build
+```
+
+Open it with `bin/x4sim start`, or double-click the `X4 Pro.app` that the build makes. Its memory card is the `sdcard` folder. Add a book with `bin/x4sim add book.epub`.
+
+### Before you install on a real reader
+
+- Follow [`ARRIVAL.md`](ARRIVAL.md) first. It shows how to check for a lock and make a full backup.
+- `bin/x4install` is set to my own reader. Change `SERIAL` near the top of the file to match yours.
+- `bin/x4build` expects its Python tools in `pio/venv313`, so adjust that path to your setup.
+- The first build creates `link/link.key`, the secret that lets your Mac control the reader. Never share that file or the firmware you build, because the key is inside both.
+
+## Add a feature
+
+- **Add-on:** put a folder in `sdcard/plugins/` and switch it on under Settings > Connectivity > Plugins. No firmware build needed. See `firmware/docs/sd-plugins.md`.
+- **New screen:** edit `firmware/src`, then run `bin/x4sim build` and `bin/x4sim restart`. See `firmware/docs/contributing/touch-and-ui.md`.
+
+## What the simulator can't show
+
+- **Memory limits.** It always reports plenty of free memory.
+- **Real speed.** Only the screen delays are imitated. Everything else runs much faster on a Mac.
+- **Hardware.** No ghosting, battery drain, Bluetooth or real Wi-Fi, and the front light only looks roughly right.

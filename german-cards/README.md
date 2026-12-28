@@ -1,8 +1,10 @@
 # Karteikasten: German flash cards
 
-The 1,000 most common German words, on this Mac only: http://localhost:8420
+The 1,000 most common German words as a card game. It runs on your own computer, in the browser.
 
-- Start: double-click `Learn German.command`, or run `python3 server.py`. Nothing to install.
+**To start:** run `python3 server.py` in this folder, then open <http://localhost:8420>. On a Mac you can double-click `Learn German.command` instead. It needs Python 3 and nothing else.
+
+- Not in this repo: the card artwork and music, `reader/German.cards` and `xteink-books/`. They contain art I can't share, so the cards look plainer.
 - Xteink version (480 x 800, black and white): http://localhost:8420/x4.html, same words and same progress.
 - Your progress is one file: `data/progress.json`. Copy it to back it up, delete it to start over.
 - More words: download the `.apkg` from the German Frequency Deck releases, then

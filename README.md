@@ -1,129 +1,115 @@
-<div align="center">
+# E-reader mods
 
-# E reader mods
+A new life for the **Xteink X4 Pro**: my own firmware, an app to send it anything, a map to find it, and an iPhone app to control it. There's also Android with Audible for the Kobo Clara Colour.
 
-**Our own system on the Xteink X4 Pro.**
-Desk, Bookshelf, wallpapers, sleep, and a Mac simulator of the same reader.
+<p align="center">
+  <img src="xteink/pictures/updating-screen.gif" width="800" alt="The update screen: an animated brain scan next to the word Updating and a percentage">
+  <br>
+  <sub>Even the updates are nice to look at.</sub>
+</p>
 
-<img src="xteink/pictures/updating-screen.gif" width="800" alt="The updating screen: a brain scan, Updating, a percentage, and Touch is off until it is done.">
+**[Light while charging](#it-keeps-you-company-while-it-charges)** · **[Updates](#updates-worth-watching)** · **[Send to Xteink](#send-to-xteink)** · **[Find my Xteink](#find-my-xteink)** · **[iPhone app](#iphone-app)** · **[On the reader](#on-the-reader)** · **[Try it](#try-it)** · **[Kobo](#kobo-clara-colour)**
 
-<sub>The updating screen.</sub>
+## It keeps you company while it charges
 
-[The Desk](#the-desk) · [Updating](#updating) · [Wallpapers](#wallpapers) · [Sleep](#sleep) · [The simulator](#the-simulator) · [Start here](#start-here) · [German flash cards](#german-flash-cards)
+Most e-readers go dark on the charger. This one doesn't. Plug it in and let it sleep, and the front light stays on with your sleep picture glowing on the desk or nightstand.
 
-</div>
+<p align="center">
+  <img src="xteink/pictures/sleep-pair-lit.png" width="640" alt="The same octopus sleep picture twice: dark without the light, and lit up while plugged in">
+</p>
 
----
+Unplug it and the light goes out, but the picture stays, because e-ink needs no power to hold an image. You can use any picture you like, and you can switch the charging light off if you want a dark room.
 
-## The Desk
+## Updates worth watching
 
-Home has two pages. The **Desk** is the big clock, the current book, minutes read this week, and sunrise and sunset for the town of the clock. The **Bookshelf** sits behind it. Back goes book → Bookshelf → Desk.
+New versions arrive over Wi-Fi, with no cable. While one installs, a brain scan slowly turns on the screen beside the percentage, and touch is switched off so nothing gets in the way.
 
-When the reader is switched on, or woken to the home page, two pens draw that page first. A tap or a key ends the drawing at once. `xteink/bin/x4 draw` plays it again.
+That's the animation at the top of this page.
 
-| | |
+## Send to Xteink
+
+Send books, pictures, comics and fonts to the reader from your computer's browser. Files are made to fit the screen before they go across.
+
+<p align="center">
+  <img src="xteink/pictures/send-app.png" width="820" alt="Three screens of the Send app: the connected reader, the lyric poster maker, and a page of small reading apps">
+</p>
+
+- **Send almost anything:** EPUB, PDF, Word documents, comics, photos and fonts.
+- **Make sleep screens:** lyric posters, work badges, book covers, to-do lists and more, with a preview on a drawing of the reader.
+- **Follow your manga:** add the sites you read, then download chapters or send them straight over.
+- **Track your reading:** highlights, reading goals and habits.
+
+## Find my Xteink
+
+Left it somewhere? While it sleeps, the reader sends out a small Bluetooth signal that passing iPhones can pick up, the way an AirTag does. The app puts those sightings on a map.
+
+<p align="center">
+  <img src="xteink/pictures/find-my.png" width="600" alt="Two screens of Find my Xteink: the last known place on a dark map, and a numbered trail of the last ten places">
+  <br>
+  <sub>Shown with made-up places. Map data © OpenStreetMap contributors.</sub>
+</p>
+
+- **Last known place**, with the battery level and how exact the location is
+- **A trail** of the last ten places
+- **Ping** flashes the reader's light, since it has no speaker
+- **Wake** keeps it on for ten minutes
+- **Directions** open in Apple Maps
+
+It's a separate app, so the reader doesn't show up in Apple's own Find My.
+
+## iPhone app
+
+Xteink Companion talks to the reader directly over Wi-Fi, so your computer can stay off.
+
+<p align="center">
+  <img src="xteink/pictures/iphone-app.png" width="600" alt="Two screens of the iPhone app: sending files, and controlling the reader with a live picture of its screen">
+  <br>
+  <sub>Running in the iPhone simulator.</sub>
+</p>
+
+- **Send** books, pictures, comics and fonts from your phone
+- **Control** the reader with a live picture of its screen: turn pages, go home, sleep, or change the light
+- **Find** the last place your phone was near it
+- **Name** your reader whatever you like
+
+The app is in private testing and isn't on the App Store.
+
+## On the reader
+
+The firmware is built on [CrossPoint](https://github.com/crosspoint-reader/crosspoint-reader) 2.1.0.
+
+<p align="center">
+  <img src="xteink/pictures/wallpapers-row.png" width="820" alt="The apps page with four different wallpapers: a light bar, a street lamp, a koi and a field">
+</p>
+
+- **Desk:** a big clock, your current book, this week's reading time, and sunrise and sunset. Your bookshelf is one page behind it.
+- **Wallpapers:** four to choose from for the apps page, separate from your sleep picture.
+- **Manga:** reads folders and `.cbz` files, or connects to your own Komga, Kavita or Calibre server.
+- **Wordle:** the word of the day, with the next week saved for when you're offline.
+- **My Words:** hold any word in a book to see what it means, and keep a list of the ones you looked up.
+- **German:** a small flash card game. It [runs in a browser](german-cards/README.md) too.
+
+## Try it
+
+The full package isn't out yet. It will bring together the firmware, the charging light, the update screen and the apps. Here's where each part stands:
+
+| Part | Now |
 |---|---|
-| **On the reader** | CrossPoint 2.1.0 with our changes, installed 2026-12-22. |
-| **From the Mac** | `xteink/bin/x4` copies books, taps, takes screen pictures, changes settings, and installs a new version over Wi-Fi. |
-| **Also on it** | Wordle of the day, Manga, tap a word for its meaning, sleep screens. |
+| Mac simulator | [Download it](https://github.com/CristoXD73/E-reader-mods/releases/download/x4-pro-simulator-v1.0/X4-Pro-Simulator-mac.zip) (needs an Apple chip) |
+| Firmware: Desk, Manga, Wordle, My Words, German | [Code and build steps](xteink/README.md) |
+| Charging light, update screen, wallpapers | Coming with the full package |
+| Send to Xteink, Find my Xteink, iPhone app | Coming with the full package |
 
-## Updating
+**Before you install anything on a real reader,** [back it up and check whether it's locked](xteink/ARRIVAL.md). Installing on a locked reader can break it for good.
 
-The updating screen is the full animation above: the brain scan, Updating, the percentage, and Touch is off until it is done.
+## Kobo Clara Colour
 
-## Wallpapers
+Adds an **Audible** button to the Kobo's menu. It starts Android 9 with Audible, and the Home button takes you back to your books. Kobo's own software isn't changed.
 
-The Wallpaper app sets the picture behind the apps page. The sleep picture stays.
+**[Install guide for Windows, Mac and Linux](kobo/release/README.md)** · [Downloads](https://github.com/CristoXD73/E-reader-mods/releases/tag/v1.0) · [What else is in the Kobo folder](kobo/README.md)
 
-<div align="center">
-<img src="xteink/pictures/wallpaper-chooser.png" width="280" alt="The Wallpaper chooser: Light bar, Street lamp, Koi, and Field">
+## Credits
 
-<sub>Wallpaper. For the apps page. The sleep picture stays.</sub>
+Built with [CrossPoint](https://github.com/crosspoint-reader/crosspoint-reader), its [simulator](https://github.com/crosspoint-reader/crosspoint-simulator) and [NickelMenu](https://pgaskin.net/NickelMenu/). The flash cards have [their own credits](german-cards/LICENSES.md).
 
-<img src="xteink/pictures/wallpapers-row.png" width="820" alt="The apps page with Light bar, Street lamp, Koi, and Field">
-
-<sub>Light bar, Street lamp, Koi, and Field.</sub>
-</div>
-
-## Sleep
-
-The octopus is the sleep picture. On the left is sleep with no backlight. On the right is sleep while plugged in, when the front light stays on.
-
-<div align="center">
-<img src="xteink/pictures/sleep-pair-lit.png" width="800" alt="The octopus sleep picture: no backlight on the left, backlight while plugged in on the right">
-</div>
-
-While the reader is charging, sleep keeps the front light on. Unplugged, the light goes off and the picture stays, as e-ink does.
-
-The sleep button sleeps at once. The light lives in the panel that a swipe down from the top edge opens.
-
-Off wallpaper is `/sleep.bmp` on the card, set with `xteink/bin/x4 wallpaper PICTURE`.
-
-## The simulator
-
-The same firmware runs on the Mac inside a drawn X4 Pro. Click the screen, the side keys, Home and power. The Mac release is **[x4-pro-simulator-v1.0](https://github.com/CristoXD73/E-reader-mods/releases/tag/x4-pro-simulator-v1.0)**.
-
-| In the window | |
-|---|---|
-| Touch, swipe | click, drag |
-| Page buttons | click them, or the arrow keys |
-| Home key | click it, or H |
-| Power | click it, or P |
-| Light in the room | N |
-
-How to build it again is in [`xteink/README.md`](xteink/README.md).
-
-## Start here
-
-| | |
-|---|---|
-| **The real reader** | [`xteink/ARRIVAL.md`](xteink/ARRIVAL.md): unlock check, the first full copy, our version over Wi-Fi, books, words, Manga, Wordle, the drawing start. |
-| **The Mac simulator** | Download [X4-Pro-Simulator-mac.zip](https://github.com/CristoXD73/E-reader-mods/releases/download/x4-pro-simulator-v1.0/X4-Pro-Simulator-mac.zip). Needs a Mac with an Apple chip. |
-| **Control** | `xteink/bin/x4 help` lists files, books, wallpaper, screen pictures, taps, settings, sleep, wake and updates. |
-
-<details>
-<summary>What the Xteink can do now</summary>
-
-CrossPoint 2.1.0 with our changes (`xteink/firmware-changes.diff`, `xteink/freeink-sdk-changes.diff`, `xteink/link/`).
-
-- **Full control over Wi-Fi**: `xteink/bin/x4` copies books, taps, takes screen pictures, changes settings, installs new versions.
-- **Desk**: big clock, current book, reading time per day, sunrise and sunset for the town it is in. A Bookshelf behind it.
-- **Etch A Sketch start**: two pens draw the home page when the reader is switched on (`xteink/bin/x4 draw`).
-- **The daily Wordle**, the same word as on the internet, with a key to the colours.
-- **Manga app** that reads online, sideways picture books that fill the screen, quick page drawing.
-- **Tap a word** for its meaning, and collect words.
-- **Sleeping screens** and clean covers.
-
-</details>
-
-## German flash cards
-
-The 1,000 most common German words, as a card game: on the Mac at `http://localhost:8420`, and on the Xteink in black and white. [`german-cards/README.md`](german-cards/README.md).
-
-## What is not in here, on purpose
-
-- **Logins and keys**: the simulator disks (one is signed in to Audible), the Kobo backups, the Xteink's first copy (`xteink/backup`) and the key that opens it over Wi-Fi (`xteink/link/link.key`).
-- **Other people's programs**, which are downloaded again: Android, Audible, CrossPoint, mGBA, Chromium. The notes say where from.
-- **Game pictures and music of the German cards** (`german-cards/LICENSES.md` says why). Without them the cards look plain.
-- **Your own progress** in the German cards.
-
-This collection must stay private: it holds bought books and pictures.
-
----
-
-<details>
-<summary>Kobo Clara Colour</summary>
-
-Android with Audible beside Kobo's own system, plus a GBA player, Chess, wallpapers and a screen saver. The Kobo files live in [`kobo/`](kobo/).
-
-- **Installers** for Windows, Mac and Linux: [release v1.0](https://github.com/CristoXD73/E-reader-mods/releases/tag/v1.0), notes in [`kobo/release/README.md`](kobo/release/README.md).
-- **Android 9** (`kobo/work/a9/boot`, `kobo/android/`): a menu button starts Audible; Home goes back to the books. Kobo's own system stays as it is.
-- **Bluetooth and USB-C headphones**: the USB host driver is in `kobo/work/ks/usb`. Sound on the device goes through Android's helpers (`kobosound-bt`).
-- **GBA player** (`kobo/work/gba`). Bring your own games.
-- **Chess** (`kobo/work/chess`), wallpapers, the screen saver (`kobo/screensaver/`), menu pictures (`kobo/menu-buttons/`).
-- **From the Mac**: `kobo/bin/kobo` by cable or Wi-Fi.
-- **Simulator**: `kobo/bin/kobosim`, `kobo/kobo-sim-android/`. This copy runs Kobo's own unmodified 4.9.77 kernel from firmware 4.46. `kobo/device/kernel-parts/` holds the stand-in screen, touch and disk drivers and the board description. Not simulated: the Wi-Fi/Bluetooth chip, processor speed control, sound, the front light, e-paper ghosting. Free memory reads about 100 MB higher than on the real device.
-
-The Android notes written while that work was done are in [`kobo/android/NOTES.md`](kobo/android/NOTES.md) and [`kobo/android/kobo/README.md`](kobo/android/kobo/README.md).
-
-</details>
+This is a personal project. It isn't connected to Xteink, Kobo, Apple, Audible or The New York Times.
