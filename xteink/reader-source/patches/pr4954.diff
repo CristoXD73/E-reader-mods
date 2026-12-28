@@ -1,0 +1,122 @@
+diff --git a/lib/Epub/Epub.cpp b/lib/Epub/Epub.cpp
+index c355cecdd56..4a8eef5a42f 100644
+--- a/lib/Epub/Epub.cpp
++++ b/lib/Epub/Epub.cpp
+@@ -352,6 +352,14 @@ void Epub::discoverCssFilesFromZip(ZipFile* sharedZip) {
+   }
+ }
+ 
++// Only indexing reads these. If they stay allocated while the book is open, they split the largest
++// free heap block. Swap, because clear() keeps the buffer.
++void Epub::releaseIndexingLists() {
++  std::vector<std::string>().swap(cssFiles);
++  std::string().swap(tocNcxItem);
++  std::string().swap(tocNavItem);
++}
++
+ CssParser::ParseResult Epub::parseCssFiles(const CssParser::CacheStatus existingCacheStatus) const {
+   // Maximum CSS file size we'll attempt to parse (uncompressed)
+   // Larger files risk memory exhaustion on ESP32
+@@ -608,6 +616,7 @@ bool Epub::load(const bool buildIfMissing, const bool skipLoadingCss) {
+           bookMetadataCache.reset();
+           cssParseResult = parseCssFiles(cacheStatus);
+         }
++        releaseIndexingLists();
+         bookMetadataCache.reset();
+         bookMetadataCache = makeUniqueNoThrow<BookMetadataCache>(cachePath);
+         if (!bookMetadataCache || !bookMetadataCache->load()) {
+@@ -736,6 +745,8 @@ bool Epub::load(const bool buildIfMissing, const bool skipLoadingCss) {
+     }
+   }
+ 
++  releaseIndexingLists();
++
+   // Reload the cache from disk so it's in the correct state
+   bookMetadataCache = makeUniqueNoThrow<BookMetadataCache>(cachePath);
+   if (!bookMetadataCache || !bookMetadataCache->load()) {
+diff --git a/lib/Epub/Epub.h b/lib/Epub/Epub.h
+index 20d25bfb17d..7c0aa2e2624 100644
+--- a/lib/Epub/Epub.h
++++ b/lib/Epub/Epub.h
+@@ -56,6 +56,7 @@ class Epub {
+   bool parseTocNavFile(ZipFile* sharedZip) const;
+   void discoverCssFilesFromZip(ZipFile* sharedZip = nullptr);
+   CssParser::ParseResult parseCssFiles(CssParser::CacheStatus existingCacheStatus) const;
++  void releaseIndexingLists();
+ 
+  public:
+   // Computes the cache key only; never creates or moves a cache folder.
+diff --git a/lib/hal/HalClock.cpp b/lib/hal/HalClock.cpp
+index f47410e35fc..6903b273a46 100644
+--- a/lib/hal/HalClock.cpp
++++ b/lib/hal/HalClock.cpp
+@@ -8,6 +8,9 @@
+ HalClock halClock;  // Singleton instance
+ 
+ void HalClock::begin() {
++  // The first clock read allocates ESP-IDF's time locks and never frees them. Do it here, before
++  // the heap fills up, not in the first XML parse of a book.
++  (void)time(nullptr);
+   _available = _sdkRtc.begin();
+   LOG_INF("CLK", _available ? "SDK RTC found" : "RTC not found");
+ }
+diff --git a/src/BookFontSystem.cpp b/src/BookFontSystem.cpp
+index 9eaabb45266..fc601398bc4 100644
+--- a/src/BookFontSystem.cpp
++++ b/src/BookFontSystem.cpp
+@@ -89,8 +89,9 @@ void BookFontSystem::close() {
+     renderer_->unregisterTtfFont(loaded.fontId);
+     renderer_->removeFont(loaded.fontId);
+   }
+-  loaded_.clear();
+-  families_.clear();
++  // Swap, not clear(): this object is static, and a kept buffer would fragment the heap.
++  std::vector<Loaded>().swap(loaded_);
++  std::vector<Family>().swap(families_);
+   epub_.reset();
+ }
+ 
+diff --git a/src/ClippingStore.cpp b/src/ClippingStore.cpp
+index ab9f8524143..9098784d7df 100644
+--- a/src/ClippingStore.cpp
++++ b/src/ClippingStore.cpp
+@@ -176,10 +176,11 @@ void ClippingStore::unload() {
+   for (auto& block : clippingBlocks) block.reset();
+   clippingSize = clippingCapacity = 0;
+   loaded = false;
+-  bookFilePath.clear();
+-  bookTitle.clear();
+-  bookAuthor.clear();
+-  storeFilePath.clear();
++  // Swap, not clear(): this store is static, and a kept buffer would fragment the heap.
++  std::string().swap(bookFilePath);
++  std::string().swap(bookTitle);
++  std::string().swap(bookAuthor);
++  std::string().swap(storeFilePath);
+   dirty = false;
+ }
+ 
+diff --git a/src/components/themes/BaseTheme.cpp b/src/components/themes/BaseTheme.cpp
+index 85c9929b9ae..af8e58c2498 100644
+--- a/src/components/themes/BaseTheme.cpp
++++ b/src/components/themes/BaseTheme.cpp
+@@ -890,14 +890,17 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
+   if (sb.showBookProgressPercent || sb.showChapterPageCount) {
+     // Right aligned text for progress counter
+     char progressStr[32];
++    // Not "%.0f": newlib keeps the buffers of a float conversion for the task's lifetime, and this
++    // first runs during chapter layout, where they split the largest free heap block.
++    const int bookPercent = static_cast<int>(bookProgress + 0.5f);
+ 
+     // Draw the estimate marker separately so it can use the next UI font size.
+     const bool showEstimate = pageCountEstimated && sb.showChapterPageCount;
+ 
+     if (sb.showBookProgressPercent && sb.showChapterPageCount) {
+-      snprintf(progressStr, sizeof(progressStr), "%d/%d  %.0f%%", currentPage, pageCount, bookProgress);
++      snprintf(progressStr, sizeof(progressStr), "%d/%d  %d%%", currentPage, pageCount, bookPercent);
+     } else if (sb.showBookProgressPercent) {
+-      snprintf(progressStr, sizeof(progressStr), "%.0f%%", bookProgress);
++      snprintf(progressStr, sizeof(progressStr), "%d%%", bookPercent);
+     } else {
+       snprintf(progressStr, sizeof(progressStr), "%d/%d", currentPage, pageCount);
+     }

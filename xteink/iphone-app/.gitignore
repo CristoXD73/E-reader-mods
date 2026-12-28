@@ -1,0 +1,36 @@
+!*
+# Secrets and private reader data. Never commit these.
+**/*.key
+**/link.key
+**/private.key
+**/public.key
+**/phone.token
+**/history.json
+**/names.json
+**/power.json
+**/last-address
+backend/link/
+backend/send-to-xteink/box/
+backend/send-to-xteink/box-demo/
+backend/find-my-key/tool/
+*.p8
+*.p12
+*.mobileprovision
+*.cer
+AuthKey_*.p8
+
+# Build products
+ios/DerivedData/
+ios/build/
+ios/*.xcodeproj/xcuserdata/
+ios/*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcuserstate
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+*.pem
+*.ipa
+*.xcarchive/

@@ -1,0 +1,539 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		013540ECE334EBB0F5337702 /* ReaderPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223C37995F6F5C565C301623 /* ReaderPreview.swift */; };
+		0303C46DCC6BC2AC48EEE11E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 840BC45C65392542DE124436 /* Assets.xcassets */; };
+		0F0B1E317211F81F5295828B /* LocalHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E38AD2E3FC6B5D73B944708 /* LocalHTTPServer.swift */; };
+		11032ACB677E79F120D04E0D /* ReaderRadio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DF88E4211930FE74D5F2ED5 /* ReaderRadio.swift */; };
+		116AA7BC111569A250B5B7D7 /* X4Pair.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD37DFDDA4B6985322C4E9B0 /* X4Pair.swift */; };
+		2089832A37C1FDCBF6C2D8AD /* NativeFindView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69F677A144122A82BAB78F0D /* NativeFindView.swift */; };
+		2F84ECF9F82F8E895C573447 /* ControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7BD56BC43241ADEC13AE8C9 /* ControlView.swift */; };
+		37256DC03CD1B00EE73D1EAF /* WebPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FABAF27FD09F4E25228DCD /* WebPane.swift */; };
+		3CD0BF8FB42904FB9693F7A2 /* NativeSendView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BF4981AAAB22814C5C46FEF /* NativeSendView.swift */; };
+		4782D339A097AE4D279329AB /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA24F90B02451E514BBEC436 /* AppModel.swift */; };
+		4CE477F93793D54B0DB8EFBE /* X4Link.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6940F2AED71CB561FCDD6EA3 /* X4Link.swift */; };
+		4F44A07804071D1F11F6CFCC /* Web in Resources */ = {isa = PBXBuildFile; fileRef = DC29D574979A0B6924070A78 /* Web */; };
+		4FCFD8B7A93952D01B1C87B9 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F9EA3113BA00C18BF43D4F2 /* KeychainStore.swift */; };
+		5C3773654A8C68D7AE63DA8D /* FileFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C2D52F07F0FCD711CE4C064 /* FileFit.swift */; };
+		670412B9A23CC05EFDC40A4E /* X4Pair.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD37DFDDA4B6985322C4E9B0 /* X4Pair.swift */; };
+		6AD34180643860745F884674 /* ReaderPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223C37995F6F5C565C301623 /* ReaderPreview.swift */; };
+		6EDF332C5C1768AD79B156C4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A3F11F6962B0DC2DB0312454 /* PrivacyInfo.xcprivacy */; };
+		6EF431566F48E2183CE0345E /* LocationHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CE4FF4180B15CEFF43C766D /* LocationHistory.swift */; };
+		7111BD92853A494ACC74FA18 /* LocalHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E38AD2E3FC6B5D73B944708 /* LocalHTTPServer.swift */; };
+		7AD5EE6A834DE4C6ADE0D7FF /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 661A18D7C52B9446D638E6AC /* SettingsView.swift */; };
+		93140A29B4019BA04330F6B3 /* DeviceSend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83933ABBF2E631E9DED6FF82 /* DeviceSend.swift */; };
+		962AD12375733AD3A9D1A881 /* ReaderRadio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DF88E4211930FE74D5F2ED5 /* ReaderRadio.swift */; };
+		9C10EDA6B89EA971B88880EF /* ControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7BD56BC43241ADEC13AE8C9 /* ControlView.swift */; };
+		9DF761798D8BA334F0C85C94 /* DeviceSend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83933ABBF2E631E9DED6FF82 /* DeviceSend.swift */; };
+		A0B59605B30275B873524C5A /* LocationHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CE4FF4180B15CEFF43C766D /* LocationHistory.swift */; };
+		AD6C5D177D3EACDE07797059 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F03B8A687C14978A54662EB /* ContentView.swift */; };
+		B17B9112487061D1DF2974AF /* DeviceFind.swift in Sources */ = {isa = PBXBuildFile; fileRef = F369B7827E16F1018B3552CD /* DeviceFind.swift */; };
+		BF236C2EDA59716D254B775E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A3F11F6962B0DC2DB0312454 /* PrivacyInfo.xcprivacy */; };
+		C2EA61C99B70442B7452F1FD /* NativeFindView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69F677A144122A82BAB78F0D /* NativeFindView.swift */; };
+		C7E3E03557889F6BBCA5B069 /* Web in Resources */ = {isa = PBXBuildFile; fileRef = DC29D574979A0B6924070A78 /* Web */; };
+		C8E62693C4EAFC2BF006740C /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F03B8A687C14978A54662EB /* ContentView.swift */; };
+		C9EC800AC83ED23E20C55BDF /* X4Link.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6940F2AED71CB561FCDD6EA3 /* X4Link.swift */; };
+		CA3E8E2068E111E609AD609C /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA24F90B02451E514BBEC436 /* AppModel.swift */; };
+		CF67819CC9F94B8F21E3A764 /* XteinkApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0082783BF16B5BF631BD4E4 /* XteinkApp.swift */; };
+		E63D9A092035A8115C382B3C /* EinkImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BC508E57F433688B9846D7A /* EinkImage.swift */; };
+		E66939ECE343468BA836540E /* DeviceFind.swift in Sources */ = {isa = PBXBuildFile; fileRef = F369B7827E16F1018B3552CD /* DeviceFind.swift */; };
+		E798B1A8664FB4E9002C7DA4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 840BC45C65392542DE124436 /* Assets.xcassets */; };
+		E9055CCE6A8F0E52941046A2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 661A18D7C52B9446D638E6AC /* SettingsView.swift */; };
+		E9BBAB12C7EC83549ADAE985 /* WebPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FABAF27FD09F4E25228DCD /* WebPane.swift */; };
+		EE3C75C3F4B0D2E41B2C7C85 /* NativeSendView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BF4981AAAB22814C5C46FEF /* NativeSendView.swift */; };
+		F174AD14F95A6247DD7663EF /* EinkImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BC508E57F433688B9846D7A /* EinkImage.swift */; };
+		FC269C957FCED1A2B4BF511D /* XteinkApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0082783BF16B5BF631BD4E4 /* XteinkApp.swift */; };
+		FC41CDC26DCA9CE43FE7EBE5 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F9EA3113BA00C18BF43D4F2 /* KeychainStore.swift */; };
+		FE5313AFA9498918D77E138B /* FileFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C2D52F07F0FCD711CE4C064 /* FileFit.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		1BF4981AAAB22814C5C46FEF /* NativeSendView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSendView.swift; sourceTree = "<group>"; };
+		223C37995F6F5C565C301623 /* ReaderPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPreview.swift; sourceTree = "<group>"; };
+		2CE4FF4180B15CEFF43C766D /* LocationHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationHistory.swift; sourceTree = "<group>"; };
+		2DF88E4211930FE74D5F2ED5 /* ReaderRadio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderRadio.swift; sourceTree = "<group>"; };
+		35FABAF27FD09F4E25228DCD /* WebPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPane.swift; sourceTree = "<group>"; };
+		3C2D52F07F0FCD711CE4C064 /* FileFit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileFit.swift; sourceTree = "<group>"; };
+		5E38AD2E3FC6B5D73B944708 /* LocalHTTPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalHTTPServer.swift; sourceTree = "<group>"; };
+		5F03B8A687C14978A54662EB /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		661A18D7C52B9446D638E6AC /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		6940F2AED71CB561FCDD6EA3 /* X4Link.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = X4Link.swift; sourceTree = "<group>"; };
+		69F677A144122A82BAB78F0D /* NativeFindView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeFindView.swift; sourceTree = "<group>"; };
+		7BC508E57F433688B9846D7A /* EinkImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EinkImage.swift; sourceTree = "<group>"; };
+		83933ABBF2E631E9DED6FF82 /* DeviceSend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSend.swift; sourceTree = "<group>"; };
+		840BC45C65392542DE124436 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9F9EA3113BA00C18BF43D4F2 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		A0082783BF16B5BF631BD4E4 /* XteinkApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XteinkApp.swift; sourceTree = "<group>"; };
+		A3F11F6962B0DC2DB0312454 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A600DEC88E3DA4AB2D864BA6 /* XteinkMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = XteinkMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BA24F90B02451E514BBEC436 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		C7BD56BC43241ADEC13AE8C9 /* ControlView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlView.swift; sourceTree = "<group>"; };
+		CD37DFDDA4B6985322C4E9B0 /* X4Pair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = X4Pair.swift; sourceTree = "<group>"; };
+		D3E9A7866DF1D5429FE476F8 /* Xteink.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Xteink.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DC29D574979A0B6924070A78 /* Web */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Web; path = Xteink/Web; sourceTree = SOURCE_ROOT; };
+		F369B7827E16F1018B3552CD /* DeviceFind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceFind.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		6820F46DAA8E53826FF54E78 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D3E9A7866DF1D5429FE476F8 /* Xteink.app */,
+				A600DEC88E3DA4AB2D864BA6 /* XteinkMac.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		92062A03671A6996D732FC17 = {
+			isa = PBXGroup;
+			children = (
+				D970FA959327E189DD434428 /* Xteink */,
+				6820F46DAA8E53826FF54E78 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D970FA959327E189DD434428 /* Xteink */ = {
+			isa = PBXGroup;
+			children = (
+				BA24F90B02451E514BBEC436 /* AppModel.swift */,
+				840BC45C65392542DE124436 /* Assets.xcassets */,
+				5F03B8A687C14978A54662EB /* ContentView.swift */,
+				C7BD56BC43241ADEC13AE8C9 /* ControlView.swift */,
+				F369B7827E16F1018B3552CD /* DeviceFind.swift */,
+				83933ABBF2E631E9DED6FF82 /* DeviceSend.swift */,
+				7BC508E57F433688B9846D7A /* EinkImage.swift */,
+				3C2D52F07F0FCD711CE4C064 /* FileFit.swift */,
+				9F9EA3113BA00C18BF43D4F2 /* KeychainStore.swift */,
+				5E38AD2E3FC6B5D73B944708 /* LocalHTTPServer.swift */,
+				2CE4FF4180B15CEFF43C766D /* LocationHistory.swift */,
+				69F677A144122A82BAB78F0D /* NativeFindView.swift */,
+				1BF4981AAAB22814C5C46FEF /* NativeSendView.swift */,
+				A3F11F6962B0DC2DB0312454 /* PrivacyInfo.xcprivacy */,
+				223C37995F6F5C565C301623 /* ReaderPreview.swift */,
+				2DF88E4211930FE74D5F2ED5 /* ReaderRadio.swift */,
+				661A18D7C52B9446D638E6AC /* SettingsView.swift */,
+				DC29D574979A0B6924070A78 /* Web */,
+				35FABAF27FD09F4E25228DCD /* WebPane.swift */,
+				6940F2AED71CB561FCDD6EA3 /* X4Link.swift */,
+				CD37DFDDA4B6985322C4E9B0 /* X4Pair.swift */,
+				A0082783BF16B5BF631BD4E4 /* XteinkApp.swift */,
+			);
+			path = Xteink;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		CEEA548774D2C1166E28741B /* Xteink */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CE993FAFD8B8552382A14D67 /* Build configuration list for PBXNativeTarget "Xteink" */;
+			buildPhases = (
+				1E75E9BDDD57C4A8E609EFC0 /* Sources */,
+				C5E4AF8CF9027E45519B81D7 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Xteink;
+			packageProductDependencies = (
+			);
+			productName = Xteink;
+			productReference = D3E9A7866DF1D5429FE476F8 /* Xteink.app */;
+			productType = "com.apple.product-type.application";
+		};
+		EDAB450FB5923E981CBBA731 /* XteinkMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B2A091333634DCA26FD2F2C1 /* Build configuration list for PBXNativeTarget "XteinkMac" */;
+			buildPhases = (
+				2183EC7C33E1CD13AEC464B4 /* Sources */,
+				B491F3C82D3A6874B0A47FDA /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = XteinkMac;
+			packageProductDependencies = (
+			);
+			productName = XteinkMac;
+			productReference = A600DEC88E3DA4AB2D864BA6 /* XteinkMac.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0FF8559C9851CF16BE2D57FA /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					CEEA548774D2C1166E28741B = {
+						ProvisioningStyle = Automatic;
+					};
+					EDAB450FB5923E981CBBA731 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = F35923DEF487F7B0E362FA06 /* Build configuration list for PBXProject "Xteink" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 92062A03671A6996D732FC17;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 6820F46DAA8E53826FF54E78 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				CEEA548774D2C1166E28741B /* Xteink */,
+				EDAB450FB5923E981CBBA731 /* XteinkMac */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B491F3C82D3A6874B0A47FDA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E798B1A8664FB4E9002C7DA4 /* Assets.xcassets in Resources */,
+				6EDF332C5C1768AD79B156C4 /* PrivacyInfo.xcprivacy in Resources */,
+				C7E3E03557889F6BBCA5B069 /* Web in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C5E4AF8CF9027E45519B81D7 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0303C46DCC6BC2AC48EEE11E /* Assets.xcassets in Resources */,
+				BF236C2EDA59716D254B775E /* PrivacyInfo.xcprivacy in Resources */,
+				4F44A07804071D1F11F6CFCC /* Web in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1E75E9BDDD57C4A8E609EFC0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4782D339A097AE4D279329AB /* AppModel.swift in Sources */,
+				AD6C5D177D3EACDE07797059 /* ContentView.swift in Sources */,
+				9C10EDA6B89EA971B88880EF /* ControlView.swift in Sources */,
+				E66939ECE343468BA836540E /* DeviceFind.swift in Sources */,
+				93140A29B4019BA04330F6B3 /* DeviceSend.swift in Sources */,
+				E63D9A092035A8115C382B3C /* EinkImage.swift in Sources */,
+				FE5313AFA9498918D77E138B /* FileFit.swift in Sources */,
+				FC41CDC26DCA9CE43FE7EBE5 /* KeychainStore.swift in Sources */,
+				7111BD92853A494ACC74FA18 /* LocalHTTPServer.swift in Sources */,
+				A0B59605B30275B873524C5A /* LocationHistory.swift in Sources */,
+				C2EA61C99B70442B7452F1FD /* NativeFindView.swift in Sources */,
+				EE3C75C3F4B0D2E41B2C7C85 /* NativeSendView.swift in Sources */,
+				013540ECE334EBB0F5337702 /* ReaderPreview.swift in Sources */,
+				962AD12375733AD3A9D1A881 /* ReaderRadio.swift in Sources */,
+				E9055CCE6A8F0E52941046A2 /* SettingsView.swift in Sources */,
+				37256DC03CD1B00EE73D1EAF /* WebPane.swift in Sources */,
+				4CE477F93793D54B0DB8EFBE /* X4Link.swift in Sources */,
+				116AA7BC111569A250B5B7D7 /* X4Pair.swift in Sources */,
+				CF67819CC9F94B8F21E3A764 /* XteinkApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2183EC7C33E1CD13AEC464B4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA3E8E2068E111E609AD609C /* AppModel.swift in Sources */,
+				C8E62693C4EAFC2BF006740C /* ContentView.swift in Sources */,
+				2F84ECF9F82F8E895C573447 /* ControlView.swift in Sources */,
+				B17B9112487061D1DF2974AF /* DeviceFind.swift in Sources */,
+				9DF761798D8BA334F0C85C94 /* DeviceSend.swift in Sources */,
+				F174AD14F95A6247DD7663EF /* EinkImage.swift in Sources */,
+				5C3773654A8C68D7AE63DA8D /* FileFit.swift in Sources */,
+				4FCFD8B7A93952D01B1C87B9 /* KeychainStore.swift in Sources */,
+				0F0B1E317211F81F5295828B /* LocalHTTPServer.swift in Sources */,
+				6EF431566F48E2183CE0345E /* LocationHistory.swift in Sources */,
+				2089832A37C1FDCBF6C2D8AD /* NativeFindView.swift in Sources */,
+				3CD0BF8FB42904FB9693F7A2 /* NativeSendView.swift in Sources */,
+				6AD34180643860745F884674 /* ReaderPreview.swift in Sources */,
+				11032ACB677E79F120D04E0D /* ReaderRadio.swift in Sources */,
+				7AD5EE6A834DE4C6ADE0D7FF /* SettingsView.swift in Sources */,
+				E9BBAB12C7EC83549ADAE985 /* WebPane.swift in Sources */,
+				C9EC800AC83ED23E20C55BDF /* X4Link.swift in Sources */,
+				670412B9A23CC05EFDC40A4E /* X4Pair.swift in Sources */,
+				FC269C957FCED1A2B4BF511D /* XteinkApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1745C1F378D451ABA48E167C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Xteink/Xteink.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 7;
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Xteink/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.xteink.companion;
+				PRODUCT_NAME = Xteink;
+				SDKROOT = iphoneos;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		19586FB91A6E1A4D2426CF1B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		36EACFC01ED7866E03C74E1C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		6F063ACA33591FFA406C0D84 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Xteink/Xteink.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 7;
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Xteink/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.xteink.companion;
+				PRODUCT_NAME = Xteink;
+				SDKROOT = iphoneos;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A78212D0A5A0541A757982D5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = XteinkMac/XteinkMac.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = XteinkMac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.xteink.companion.mac;
+				PRODUCT_NAME = Xteink;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		F5E2277B1130C28E2BEAA982 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = XteinkMac/XteinkMac.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = XteinkMac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.xteink.companion.mac;
+				PRODUCT_NAME = Xteink;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B2A091333634DCA26FD2F2C1 /* Build configuration list for PBXNativeTarget "XteinkMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F5E2277B1130C28E2BEAA982 /* Debug */,
+				A78212D0A5A0541A757982D5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CE993FAFD8B8552382A14D67 /* Build configuration list for PBXNativeTarget "Xteink" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6F063ACA33591FFA406C0D84 /* Debug */,
+				1745C1F378D451ABA48E167C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F35923DEF487F7B0E362FA06 /* Build configuration list for PBXProject "Xteink" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				36EACFC01ED7866E03C74E1C /* Debug */,
+				19586FB91A6E1A4D2426CF1B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 0FF8559C9851CF16BE2D57FA /* Project object */;
+}

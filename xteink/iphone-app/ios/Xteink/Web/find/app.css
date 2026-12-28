@@ -1,0 +1,57 @@
+@font-face { font-family: Jost; src: url(Jost.ttf) format("truetype"); font-weight: 100 900; font-display: block }
+:root { --blue: #e9e4da; --violet: #e9e4da; --black: #191918; --dark: #272725; --bone: #e9e4da; --ink: #1d1d1c; --dim: #68645b; --pale: #a5a198; --soft: #dcd6c9; --line: #cfc9bc; --comb: #a83222; --glide: cubic-bezier(.32, .72, 0, 1); color-scheme: dark }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none }
+body { font: 17px/1.35 Jost, system-ui, sans-serif; color: var(--ink); background: var(--black); -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer }
+[hidden] { display: none !important }
+svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.800; stroke-linecap: round; stroke-linejoin: round }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 3px }
+.app { position: relative; height: 100dvh; overflow: hidden }
+#map { position: absolute; inset: 0; font: inherit; z-index: 0; isolation: isolate } .maplibregl-canvas:focus-visible { outline: 0 }
+/* the map sinks into the dark at its edges */
+.app::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(var(--black), transparent 130px), radial-gradient(120% 75% at 50% 38%, transparent 55%, rgba(25, 25, 24, .8)) }
+.sheet, .tools, .toast { z-index: 2 }
+
+.tools { position: absolute; right: 12px; top: calc(12px + env(safe-area-inset-top)); display: flex; background: var(--dark); color: var(--bone); border-radius: 27px; padding: 3px }
+.tools button { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; transition: background .2s } .tools button:active { background: #4d4b47 } .tools svg { width: 22px }
+#again.looking svg { animation: turn .9s linear infinite } @keyframes turn { to { transform: rotate(360deg) } }
+.toast { position: absolute; left: 20px; right: 20px; top: calc(76px + env(safe-area-inset-top)); width: fit-content; max-width: 420px; margin: auto; padding: 12px 20px; border-radius: 24px; background: var(--bone); color: var(--ink); font-weight: 500; text-align: center; opacity: 0; transform: translateY(-10px); transition: transform .35s var(--glide), opacity .2s; pointer-events: none } .toast.on { transform: none; opacity: 1 }
+
+/* The pin: the reader itself, a dial around it, its exact spot under it */
+.pin { width: 0; height: 0; z-index: 3 }
+.pin > * { position: absolute }
+.pin .spot { width: 14px; height: 14px; left: -7px; top: -7px; border-radius: 50%; background: var(--bone); box-shadow: 0 0 0 5px rgba(233, 228, 218, .22) }
+.pin .bubble { width: 92px; height: 92px; left: -46px; top: -118px; border-radius: 50%; background: var(--bone); display: grid; place-items: center; transform-origin: 50% 128%; transition: scale .4s var(--glide) } .pin.small .bubble { scale: .62 }
+.pin .bubble::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 18px; height: 18px; margin-left: -9px; background: var(--bone); border-radius: 0 0 4px 0; transform: rotate(45deg); z-index: -1 }
+.pin .bubble .xteink { width: 41px; height: 65px; stroke: none; overflow: visible }
+.pin.drop .bubble { animation: drop .75s var(--glide) both } @keyframes drop { 0% { transform: translateY(-120px) scale(.5); opacity: 0 } 55% { transform: translateY(0) scale(1.04, .94); opacity: 1 } 78% { transform: scale(.98, 1.03) } 100% { transform: none } }
+.dial { left: -110px; top: -182px; width: 220px; height: 220px; stroke: var(--bone); stroke-width: 2; opacity: 0; transition: opacity .5s } .dial line { opacity: .35 }
+.pin.waiting .dial, .pin.flashing .dial { opacity: 1 } .pin.waiting .dial line { animation: sweep 3s linear infinite; animation-delay: calc(var(--i) * 3s / 60 - 3s) } @keyframes sweep { 0% { transform: scaleY(2.200); opacity: 1 } 12% { transform: scaleY(1.300); opacity: .8 } 30%, 94% { transform: none; opacity: .35 } 100% { transform: scaleY(2.200); opacity: 1 } }
+.pin.flashing .dial line { animation: shine .9s ease-in-out infinite } @keyframes shine { 50% { transform: scaleY(2); opacity: 1 } }
+.pin.flashing .screen { animation: flash .9s steps(1) infinite } @keyframes flash { 50% { fill: #ffd98a } }
+.dot { width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--bone); border: 1.500px solid var(--bone); font-size: 14px; font-weight: 500; display: grid; place-items: center; z-index: 2; padding: 0 } .dot span { animation: pop .4s var(--glide) both } @keyframes pop { from { transform: scale(0) } 60% { transform: scale(1.35) } }
+
+/* The sheet */
+.sheet { position: absolute; left: 8px; right: 8px; bottom: 0; height: 92%; background: var(--bone); border-radius: 38px 38px 0 0; display: flex; flex-direction: column; text-align: center; transform: translateY(var(--down, 100%)); transition: transform .52s var(--glide) } .sheet.held { transition: none }
+.pull { padding: 0 20px 18px; touch-action: none; cursor: grab; flex: none }
+.grip { display: block; width: 100%; padding: 10px 0 12px; cursor: grab } .grip i { display: block; width: 40px; height: 4px; margin: auto; border-radius: 2px; background: #b9b2a3 }
+h1 { font-size: 23px; font-weight: 600; line-height: 1.18; letter-spacing: .012em; text-wrap: balance } .when { font-size: 19px; font-weight: 300; min-height: 1.35em }
+.body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 10px calc(30px + env(safe-area-inset-bottom)); scrollbar-width: none }
+.figures { display: flex; justify-content: center; gap: 40px; margin: 4px 0 22px } .figures p { font-size: 40px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums } .figures sup { font-size: 16px; font-weight: 400; vertical-align: 15px; margin-left: 3px; color: var(--dim) } .figures small { display: block; margin-top: 7px; font-size: 14px; font-weight: 500 }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.card { display: grid; align-content: center; justify-items: center; min-height: 66px; padding: 6px 14px; border-radius: 33px; background: var(--ink); color: var(--bone); text-decoration: none; transition: transform .25s var(--glide), opacity .2s } .card:active { transform: scale(.96) } .card b { font-size: 18px; font-weight: 500; line-height: 1.2 } .card span { font-size: 14px; line-height: 1.25; color: var(--pale) }
+.card.light { background: var(--soft); color: var(--ink) } .card.light span { color: #5f5b52 }
+.card.busy b { animation: beat 1.4s ease-in-out infinite } @keyframes beat { 50% { opacity: .4 } } .card.off { opacity: .4; pointer-events: none }
+.row { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 56px; margin-top: 6px; cursor: pointer }
+[role=switch] { appearance: none; -webkit-appearance: none; width: 50px; height: 28px; border-radius: 14px; background: #cbc4b6; position: relative; cursor: pointer; flex: none; transition: background .25s } [role=switch]::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #7d786d; transition: transform .3s var(--glide), background .25s } [role=switch]:checked { background: var(--ink) } [role=switch]:checked::after { transform: translateX(22px); background: var(--bone) }
+h2 { font-size: 19px; font-weight: 600; margin: 22px 10px 2px; text-align: left }
+ol { list-style: none; text-align: left; padding: 0 10px } li button { width: 100%; display: flex; align-items: center; gap: 16px; text-align: left } li + li { border-top: 1px solid var(--line) } li em { font-style: normal; font-size: 26px; font-weight: 300; width: 30px; flex: none; font-variant-numeric: tabular-nums } li div { flex: 1; padding: 11px 0; min-width: 0 } li b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } li small { font-size: 15px; color: var(--dim) }
+.problem { color: var(--comb); padding: 0 14px 14px; font-weight: 500 } .credit { font-size: 13px; color: var(--dim); margin-top: 22px }
+
+/* A window on the computer: the map everywhere, the sheet beside it */
+@media (min-width: 820px) and (min-height: 480px) {
+  .sheet { left: auto; right: 12px; top: 12px; bottom: 12px; width: 410px; height: auto; border-radius: 38px; overflow: hidden; transform: none } .grip { visibility: hidden; padding: 20px 0 } .pull { cursor: auto } h1 { font-size: 30px } .when { font-size: 22px } .figures p { font-size: 48px } .figures sup { vertical-align: 20px }
+  .tools { right: auto; left: 20px; top: 20px } .toast { right: 440px }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } .pin.waiting .dial line, .pin.flashing .dial line { opacity: 1 } }

@@ -1,0 +1,491 @@
+diff --git a/libs/hardware/SDCardManager/src/SdmmcBlockDevice.cpp b/libs/hardware/SDCardManager/src/SdmmcBlockDevice.cpp
+index 5685036d2..024947efd 100644
+--- a/libs/hardware/SDCardManager/src/SdmmcBlockDevice.cpp
++++ b/libs/hardware/SDCardManager/src/SdmmcBlockDevice.cpp
+@@ -144,10 +144,12 @@ bool SdmmcBlockDevice::begin(const BoardConfig::SdmmcPins& pins) {
+     return false;
+   }
+   _card = card;
++  _readAhead.invalidate();  // a new bounce buffer holds no window yet
+   return true;
+ }
+ 
+ void SdmmcBlockDevice::end() {
++  _readAhead.invalidate();
+   if (_card) {
+     free(_card);
+     _card = nullptr;
+@@ -165,6 +167,19 @@ void SdmmcBlockDevice::end() {
+ // through a DMA-capable buffer. (heap_caps_aligned_alloc via MALLOC_CAP_DMA.)
+ bool SdmmcBlockDevice::readSectors(Sector_t sector, uint8_t* dst, size_t ns) {
+   if (!_card || !_dmaBuffer || !dst || ns == 0) return false;
++  if (ns == 1) {
++    auto* const card = static_cast<sdmmc_card_t*>(_card);
++    const bool ok =
++        _readAhead.read(static_cast<uint32_t>(sector), dst, static_cast<uint32_t>(sectorCount()), _dmaBuffer,
++                        [card](const uint32_t first, uint8_t* to, const uint32_t count) {
++                          return sdmmc_read_sectors(card, to, first, count) == ESP_OK;
++                        });
++    // SdFat mounts through single-sector reads, and SDCardManager::begin() tells a card
++    // that does not answer from a volume that does not mount by this flag.
++    if (!ok) _readError = true;
++    return ok;
++  }
++  _readAhead.invalidate();  // the loop below reuses the buffer the window is kept in
+   while (ns > 0) {
+     const size_t count = ns > kMaxTransferSectors ? kMaxTransferSectors : ns;
+     const size_t bytes = count * kSectorSize;
+@@ -182,6 +197,7 @@ bool SdmmcBlockDevice::readSectors(Sector_t sector, uint8_t* dst, size_t ns) {
+ 
+ bool SdmmcBlockDevice::writeSectors(Sector_t sector, const uint8_t* src, size_t ns) {
+   if (!_card || !_dmaBuffer || !src || ns == 0) return false;
++  _readAhead.invalidate();  // the buffer is reused, and the sectors written may be in the window
+   while (ns > 0) {
+     const size_t count = ns > kMaxTransferSectors ? kMaxTransferSectors : ns;
+     const size_t bytes = count * kSectorSize;
+diff --git a/libs/hardware/SDCardManager/src/SdmmcBlockDevice.h b/libs/hardware/SDCardManager/src/SdmmcBlockDevice.h
+index 38866f3d5..fa68cfacc 100644
+--- a/libs/hardware/SDCardManager/src/SdmmcBlockDevice.h
++++ b/libs/hardware/SDCardManager/src/SdmmcBlockDevice.h
+@@ -21,6 +21,8 @@
+ // to the generic FsBlockDeviceInterface (set in the Silkscreen build env).
+ #include <SdFat.h>  // FsBlockDeviceInterface, Sector_t
+ 
++#include "SectorReadAhead.h"
++
+ namespace freeink {
+ 
+ class SdmmcBlockDevice : public FsBlockDeviceInterface {
+@@ -46,12 +48,16 @@ class SdmmcBlockDevice : public FsBlockDeviceInterface {
+  private:
+   static constexpr size_t kSectorSize = 512;
+   static constexpr size_t kMaxTransferSectors = 8;
++  static_assert(SectorReadAhead::kSectors == kMaxTransferSectors && SectorReadAhead::kSectorSize == kSectorSize,
++                "the read-ahead window is the bounce buffer");
+ 
+   // esp-idf's sdmmc_card_t is a typedef of an anonymous struct, so it can't be
+   // forward-declared here (a `struct sdmmc_card_t;` tag is a different, conflicting
+   // type). Hold it opaquely and cast in the .cpp, where the esp-idf header is included.
+   void* _card = nullptr;
+   uint8_t* _dmaBuffer = nullptr;
++  // Single-sector reads, served from the bounce buffer; dropped before anything else uses it.
++  SectorReadAhead _readAhead;
+   bool _readError = false;
+   BeginError _beginError = BeginError::Unknown;
+ };
+diff --git a/libs/hardware/SDCardManager/src/SectorReadAhead.h b/libs/hardware/SDCardManager/src/SectorReadAhead.h
+new file mode 100644
+index 000000000..b381e3cac
+--- /dev/null
++++ b/libs/hardware/SDCardManager/src/SectorReadAhead.h
+@@ -0,0 +1,58 @@
++#pragma once
++
++// FreeInk SDK — sectors read ahead of a single-sector read, for SdmmcBlockDevice.
++//
++// SdFat reads a folder one sector at a time through its one-sector cache, so a path
++// lookup is a run of single-sector reads, each its own card command. On an X4 Pro
++// (1-bit SDMMC, 40 MHz) a lookup under a large /.crosspoint read 42 sectors that way,
++// ~17 ms (2026-11-15). The window reads `kSectors` sectors in one command on a miss and
++// serves the reads that follow from them.
++//
++// The window lives in the device's bounce buffer, which a write or a multi-sector read
++// reuses: the device calls invalidate() before either, so no stale sector is served.
++// Kept apart from the device so the host tests can run it without ESP-IDF.
++
++#include <stddef.h>
++#include <stdint.h>
++#include <string.h>
++
++namespace freeink {
++
++class SectorReadAhead {
++ public:
++  static constexpr size_t kSectors = 8;
++  static constexpr size_t kSectorSize = 512;
++
++  // Reads `sector` into `dst` (512 bytes): from the window when it holds the sector, else
++  // `readRun(first, buffer, count)` fills `buffer` (kSectors * 512 bytes) with up to
++  // kSectors sectors from `sector` on, stopping at `cardSectors`. A run that fails is
++  // retried as the single sector, so one unreadable sector ahead fails nothing behind it.
++  template <typename ReadRun>
++  bool read(const uint32_t sector, uint8_t* dst, const uint32_t cardSectors, uint8_t* buffer, ReadRun&& readRun) {
++    if (_count != 0 && sector >= _first && sector - _first < _count) {
++      memcpy(dst, buffer + static_cast<size_t>(sector - _first) * kSectorSize, kSectorSize);
++      return true;
++    }
++    _count = 0;
++    if (sector >= cardSectors) return false;
++    const uint32_t left = cardSectors - sector;
++    const uint32_t run = left < kSectors ? left : static_cast<uint32_t>(kSectors);
++    if (run > 1 && readRun(sector, buffer, run)) {
++      _first = sector;
++      _count = run;
++      memcpy(dst, buffer, kSectorSize);
++      return true;
++    }
++    if (!readRun(sector, buffer, 1)) return false;
++    memcpy(dst, buffer, kSectorSize);
++    return true;
++  }
++
++  void invalidate() { _count = 0; }
++
++ private:
++  uint32_t _first = 0;
++  uint32_t _count = 0;  // 0: the window holds nothing
++};
++
++}  // namespace freeink
+diff --git a/libs/hardware/SDCardManager/test/host/README.md b/libs/hardware/SDCardManager/test/host/README.md
+index e9cdd60cd..1016dca6f 100644
+--- a/libs/hardware/SDCardManager/test/host/README.md
++++ b/libs/hardware/SDCardManager/test/host/README.md
+@@ -11,6 +11,10 @@ after partial output, premature EOF, zero-progress reads, short reads, 64-bit
+ file sizes, file closure, uninitialized/open-failure paths, watchdog subscription
+ and time-budgeted yields during both ordinary transfers and partial writes.
+ The timer rollover case checks unsigned elapsed-time arithmetic.
++`test_sdmmc_device` runs the production `SdmmcBlockDevice` over a fake ESP-IDF
++card: sixteen single-sector reads cost two card commands, a write drops the
++read-ahead window, and a failed read, single- or multi-sector, sets the
++read-error flag that `SDCardManager::begin()` classifies a mount failure by.
+ 
+ For host sanitizers:
+ 
+diff --git a/libs/hardware/SDCardManager/test/host/run.sh b/libs/hardware/SDCardManager/test/host/run.sh
+index da178fcb7..4c9aabe30 100755
+--- a/libs/hardware/SDCardManager/test/host/run.sh
++++ b/libs/hardware/SDCardManager/test/host/run.sh
+@@ -15,6 +15,10 @@ c++ -std=c++17 -Wall -Wextra -Werror ${CXXFLAGS:-} -DFREEINK_SD_SDMMC=1 -DUSE_BL
+   -Istubs -I../../include test_sdmmc.cpp ../../src/SDCardManager.cpp \
+   -o "$BUILD_DIR/test_sdmmc"
+ "$BUILD_DIR/test_sdmmc"
++c++ -std=c++17 -Wall -Wextra -Werror ${CXXFLAGS:-} -DFREEINK_SD_SDMMC=1 -DUSE_BLOCK_DEVICE_INTERFACE=1   -Istubs -I../../include test_sdmmc_device.cpp ../../src/SdmmcBlockDevice.cpp   -o "$BUILD_DIR/test_sdmmc_device"
++"$BUILD_DIR/test_sdmmc_device"
++c++ -std=c++17 -Wall -Wextra -Werror ${CXXFLAGS:-} test_read_ahead.cpp -o "$BUILD_DIR/test_read_ahead"
++"$BUILD_DIR/test_read_ahead"
+ c++ -std=c++17 -Wall -Wextra -Werror ${CXXFLAGS:-} \
+   -Istubs -I../../include test_startup_error.cpp ../../src/SDCardManager.cpp \
+   -o "$BUILD_DIR/test_startup_error"
+diff --git a/libs/hardware/SDCardManager/test/host/stubs/BoardConfig.h b/libs/hardware/SDCardManager/test/host/stubs/BoardConfig.h
+index af35a31bd..8e3c7f474 100644
+--- a/libs/hardware/SDCardManager/test/host/stubs/BoardConfig.h
++++ b/libs/hardware/SDCardManager/test/host/stubs/BoardConfig.h
+@@ -16,12 +16,13 @@
+ namespace BoardConfig {
+ struct SdmmcPins {
+   int clk = 1, cmd = 2, d0 = 3, d1 = 4, d2 = 5, d3 = 6;
++  uint8_t busWidth = 1;
+ };
+ struct Profile {
+   SdmmcPins sdmmc;
+   struct {
+     int cs = 1, sclk = 2, mosi = 3, miso = 4, powerEnable = -1;
+-    bool separateSpi = false, powerActiveHigh = true;
++    bool separateSpi = false, powerActiveHigh = true, powerCycleOnMount = false;
+     uint32_t spiHz = 0;
+   } sd;
+   struct {
+diff --git a/libs/hardware/SDCardManager/test/host/stubs/driver/sdmmc_host.h b/libs/hardware/SDCardManager/test/host/stubs/driver/sdmmc_host.h
+new file mode 100644
+index 000000000..aaf7b0953
+--- /dev/null
++++ b/libs/hardware/SDCardManager/test/host/stubs/driver/sdmmc_host.h
+@@ -0,0 +1,20 @@
++#pragma once
++#include "driver/gpio.h"
++#include "esp_err.h"
++
++struct sdmmc_host_t {
++  int slot;
++  int max_freq_khz;
++};
++struct sdmmc_slot_config_t {
++  int width;
++  gpio_num_t clk, cmd, d0, d1, d2, d3;
++  unsigned flags;
++};
++constexpr int SDMMC_FREQ_HIGHSPEED = 40000;
++constexpr unsigned SDMMC_SLOT_FLAG_INTERNAL_PULLUP = 1u;
++#define SDMMC_HOST_DEFAULT() sdmmc_host_t{1, 20000}
++#define SDMMC_SLOT_CONFIG_DEFAULT() sdmmc_slot_config_t{1, -1, -1, -1, -1, -1, -1, 0}
++inline esp_err_t sdmmc_host_init() { return ESP_OK; }
++inline esp_err_t sdmmc_host_init_slot(int, const sdmmc_slot_config_t*) { return ESP_OK; }
++inline esp_err_t sdmmc_host_deinit() { return ESP_OK; }
+diff --git a/libs/hardware/SDCardManager/test/host/stubs/esp_err.h b/libs/hardware/SDCardManager/test/host/stubs/esp_err.h
+new file mode 100644
+index 000000000..6f4f24d05
+--- /dev/null
++++ b/libs/hardware/SDCardManager/test/host/stubs/esp_err.h
+@@ -0,0 +1,5 @@
++#pragma once
++using esp_err_t = int;
++constexpr esp_err_t ESP_OK = 0;
++constexpr esp_err_t ESP_FAIL = -1;
++inline const char* esp_err_to_name(esp_err_t) { return "host"; }
+diff --git a/libs/hardware/SDCardManager/test/host/stubs/esp_heap_caps.h b/libs/hardware/SDCardManager/test/host/stubs/esp_heap_caps.h
+new file mode 100644
+index 000000000..d6288588e
+--- /dev/null
++++ b/libs/hardware/SDCardManager/test/host/stubs/esp_heap_caps.h
+@@ -0,0 +1,6 @@
++#pragma once
++#include <cstdlib>
++constexpr unsigned MALLOC_CAP_DMA = 1u << 3;
++constexpr unsigned MALLOC_CAP_8BIT = 1u << 2;
++inline void* heap_caps_malloc(size_t size, unsigned) { return malloc(size); }
++inline void heap_caps_free(void* p) { free(p); }
+diff --git a/libs/hardware/SDCardManager/test/host/stubs/esp_task_wdt.h b/libs/hardware/SDCardManager/test/host/stubs/esp_task_wdt.h
+index c169ce08e..cb228c971 100644
+--- a/libs/hardware/SDCardManager/test/host/stubs/esp_task_wdt.h
++++ b/libs/hardware/SDCardManager/test/host/stubs/esp_task_wdt.h
+@@ -1,5 +1,5 @@
+ #pragma once
+ #include "Arduino.h"
+-constexpr int ESP_OK = 0;
++#include "esp_err.h"
+ inline int esp_task_wdt_status(void*) { return watchdogSubscribed ? ESP_OK : -1; }
+ inline int esp_task_wdt_reset() { ++watchdogResets; return ESP_OK; }
+diff --git a/libs/hardware/SDCardManager/test/host/stubs/sdmmc_cmd.h b/libs/hardware/SDCardManager/test/host/stubs/sdmmc_cmd.h
+new file mode 100644
+index 000000000..1132eb394
+--- /dev/null
++++ b/libs/hardware/SDCardManager/test/host/stubs/sdmmc_cmd.h
+@@ -0,0 +1,32 @@
++#pragma once
++// The ESP-IDF card commands SdmmcBlockDevice uses, over a card the test describes.
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++
++#include "driver/sdmmc_host.h"
++
++typedef struct {
++  struct {
++    int capacity;
++  } csd;
++} sdmmc_card_t;
++
++namespace fakeSdmmc {
++inline int capacity = 1024;
++inline bool readsFail = false;
++inline unsigned reads = 0;
++}  // namespace fakeSdmmc
++
++inline esp_err_t sdmmc_card_init(const sdmmc_host_t*, sdmmc_card_t* card) {
++  card->csd.capacity = fakeSdmmc::capacity;
++  return ESP_OK;
++}
++// Each sector reads as its own number in every byte.
++inline esp_err_t sdmmc_read_sectors(sdmmc_card_t*, void* dst, size_t first, size_t count) {
++  ++fakeSdmmc::reads;
++  if (fakeSdmmc::readsFail) return ESP_FAIL;
++  for (size_t i = 0; i < count; ++i) memset(static_cast<uint8_t*>(dst) + i * 512, int((first + i) & 0xFF), 512);
++  return ESP_OK;
++}
++inline esp_err_t sdmmc_write_sectors(sdmmc_card_t*, const void*, size_t, size_t) { return ESP_OK; }
+diff --git a/libs/hardware/SDCardManager/test/host/test_read_ahead.cpp b/libs/hardware/SDCardManager/test/host/test_read_ahead.cpp
+new file mode 100644
+index 000000000..6c79604c6
+--- /dev/null
++++ b/libs/hardware/SDCardManager/test/host/test_read_ahead.cpp
+@@ -0,0 +1,140 @@
++// SectorReadAhead over a card model: what single-sector reads return and how many card
++// commands they take, with writes and multi-sector reads in between, at the card's end,
++// and over a sector that cannot be read.
++#include <cassert>
++#include <cstdio>
++#include <cstring>
++#include <vector>
++
++#include "../../src/SectorReadAhead.h"
++
++namespace {
++
++using freeink::SectorReadAhead;
++
++struct Card {
++  explicit Card(const uint32_t sectors) : data(sectors * SectorReadAhead::kSectorSize) {
++    for (uint32_t s = 0; s < sectors; ++s) stamp(s, static_cast<uint8_t>(s * 7 + 1));
++  }
++  std::vector<uint8_t> data;
++  unsigned commands = 0;
++  uint32_t badSector = UINT32_MAX;
++
++  uint32_t sectors() const { return static_cast<uint32_t>(data.size() / SectorReadAhead::kSectorSize); }
++  void stamp(const uint32_t sector, const uint8_t value) {
++    memset(&data[sector * SectorReadAhead::kSectorSize], value, SectorReadAhead::kSectorSize);
++  }
++  bool readRun(const uint32_t first, uint8_t* dst, const uint32_t count) {
++    ++commands;
++    if (first + count > sectors()) return false;
++    if (badSector >= first && badSector < first + count) return false;
++    memcpy(dst, &data[first * SectorReadAhead::kSectorSize], count * SectorReadAhead::kSectorSize);
++    return true;
++  }
++};
++
++// The device as it uses the window: a single-sector read goes through it, a write or a
++// multi-sector read reuses the buffer and so drops it first.
++struct Device {
++  explicit Device(Card& card) : card(card) {}
++  Card& card;
++  SectorReadAhead window;
++  uint8_t buffer[SectorReadAhead::kSectors * SectorReadAhead::kSectorSize] = {};
++
++  bool readSector(const uint32_t sector, uint8_t* dst) {
++    return window.read(sector, dst, card.sectors(), buffer,
++                       [this](uint32_t first, uint8_t* to, uint32_t count) { return card.readRun(first, to, count); });
++  }
++  bool readSectors(const uint32_t sector, uint8_t* dst, const uint32_t count) {
++    window.invalidate();
++    memset(buffer, 0xEE, sizeof(buffer));  // the device's multi-sector path runs through the buffer
++    return card.readRun(sector, dst, count);
++  }
++  void writeSector(const uint32_t sector, const uint8_t value) {
++    window.invalidate();
++    memset(buffer, value, SectorReadAhead::kSectorSize);  // the device copies the sector into the buffer
++    card.stamp(sector, value);
++    ++card.commands;
++  }
++};
++
++bool holds(const uint8_t* sector, const uint8_t value) {
++  for (size_t i = 0; i < SectorReadAhead::kSectorSize; ++i) {
++    if (sector[i] != value) return false;
++  }
++  return true;
++}
++
++uint8_t expected(const uint32_t sector) { return static_cast<uint8_t>(sector * 7 + 1); }
++
++void aFolderScanTakesOneCommandPerEightSectors() {
++  Card card(1024);
++  Device dev(card);
++  uint8_t got[512];
++  for (uint32_t s = 100; s < 142; ++s) {
++    assert(dev.readSector(s, got));
++    assert(holds(got, expected(s)));
++  }
++  assert(card.commands == 6);  // 42 sectors: 100-107, ..., 140-142
++}
++
++void aWriteDropsTheWindow() {
++  Card card(1024);
++  Device dev(card);
++  uint8_t got[512];
++  assert(dev.readSector(10, got));
++  dev.writeSector(12, 0x5A);
++  assert(dev.readSector(12, got));
++  assert(holds(got, 0x5A));  // the new bytes, not the window's
++  assert(dev.readSector(11, got));
++  assert(holds(got, expected(11)));
++}
++
++void aMultiSectorReadDropsTheWindow() {
++  Card card(1024);
++  Device dev(card);
++  uint8_t got[512];
++  uint8_t run[4 * 512];
++  assert(dev.readSector(20, got));
++  assert(dev.readSectors(500, run, 4));
++  const unsigned before = card.commands;
++  assert(dev.readSector(21, got));  // the buffer no longer holds 21
++  assert(holds(got, expected(21)));
++  assert(card.commands == before + 1);
++}
++
++void theWindowStopsAtTheCardsEnd() {
++  Card card(1024);
++  Device dev(card);
++  uint8_t got[512];
++  for (uint32_t s = 1020; s < 1024; ++s) {
++    assert(dev.readSector(s, got));
++    assert(holds(got, expected(s)));
++  }
++  assert(card.commands == 1);  // 1020-1023 in one run
++  assert(!dev.readSector(1024, got));
++}
++
++void anUnreadableSectorAheadFailsNothingBehindIt() {
++  Card card(1024);
++  card.badSector = 205;
++  Device dev(card);
++  uint8_t got[512];
++  assert(dev.readSector(200, got));  // the run fails, the single sector does not
++  assert(holds(got, expected(200)));
++  assert(!dev.readSector(205, got));
++  card.badSector = UINT32_MAX;
++  assert(dev.readSector(205, got));
++  assert(holds(got, expected(205)));
++}
++
++}  // namespace
++
++int main() {
++  aFolderScanTakesOneCommandPerEightSectors();
++  aWriteDropsTheWindow();
++  aMultiSectorReadDropsTheWindow();
++  theWindowStopsAtTheCardsEnd();
++  anUnreadableSectorAheadFailsNothingBehindIt();
++  std::puts("SDMMC read-ahead tests passed");
++}
+diff --git a/libs/hardware/SDCardManager/test/host/test_sdmmc_device.cpp b/libs/hardware/SDCardManager/test/host/test_sdmmc_device.cpp
+new file mode 100644
+index 000000000..dfcc74b5a
+--- /dev/null
++++ b/libs/hardware/SDCardManager/test/host/test_sdmmc_device.cpp
+@@ -0,0 +1,53 @@
++// The production SdmmcBlockDevice over a fake ESP-IDF card (stubs/sdmmc_cmd.h).
++#include <sdmmc_cmd.h>
++
++#include <cassert>
++#include <cstdint>
++#include <cstdio>
++
++#include "../../src/SdmmcBlockDevice.h"
++
++int main() {
++  freeink::SdmmcBlockDevice device;
++  assert(device.begin(BoardConfig::ACTIVE.sdmmc));
++  assert(!device.hadReadError());
++
++  // SdFat walks a folder one sector at a time: sixteen of them cost two card commands.
++  uint8_t sector[512];
++  fakeSdmmc::reads = 0;
++  for (unsigned s = 40; s < 56; ++s) {
++    assert(device.readSector(s, sector));
++    assert(sector[0] == s && sector[511] == s);
++  }
++  assert(fakeSdmmc::reads == 2);
++
++  // A write reuses the bounce buffer, so a sector the window held is read from the card again.
++  assert(device.writeSector(48, sector));
++  fakeSdmmc::reads = 0;
++  assert(device.readSector(49, sector) && sector[0] == 49);
++  assert(fakeSdmmc::reads == 1);
++  assert(!device.hadReadError());
++
++  // SDCardManager::begin() tells a card that stops answering from a volume that does not mount by this flag, and
++  // SdFat mounts through single-sector reads, the ones the read-ahead serves.
++  fakeSdmmc::readsFail = true;
++  assert(!device.readSector(100, sector));
++  assert(device.hadReadError());
++
++  device.clearReadError();
++  uint8_t sectors[2 * 512];
++  assert(!device.readSectors(200, sectors, 2));
++  assert(device.hadReadError());
++
++  // A sector already in the read-ahead window is served without the card.
++  fakeSdmmc::readsFail = false;
++  device.clearReadError();
++  assert(device.readSector(300, sector));
++  fakeSdmmc::readsFail = true;
++  assert(device.readSector(301, sector) && sector[0] == (301 & 0xFF));
++  assert(!device.hadReadError());
++
++  device.end();
++  puts("SDMMC block device read-ahead and read-error tests passed");
++  return 0;
++}

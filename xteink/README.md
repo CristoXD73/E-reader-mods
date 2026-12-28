@@ -4,6 +4,8 @@
 
 **Just want to try it?** [Download the Mac simulator](https://github.com/CristoXD73/E-reader-mods/releases/tag/x4-pro-simulator-v1.0). No reader or building needed.
 
+**Newest complete code:** see [`SOURCE.md`](SOURCE.md) for the full reader software and the iPhone app.
+
 ## What's here
 
 | File or folder | What it is |

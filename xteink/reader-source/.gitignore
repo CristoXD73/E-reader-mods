@@ -1,0 +1,13 @@
+# Everything here is source, except secrets and build output.
+!*
+link.key
+*.key
+*.generated.h
+*.p8
+*.p12
+*.pem
+*.bin
+.pio/
+.cache/
+__pycache__/
+.DS_Store

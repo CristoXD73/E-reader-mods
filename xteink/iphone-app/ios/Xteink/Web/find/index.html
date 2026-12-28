@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Find my Xteink</title>
+<meta name="theme-color" content="#191918">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="My Xteink">
+<link rel="preload" href="Jost.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png"><link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app" id="app">
+  <div id="map" aria-label="Map"></div>
+  <p class="toast" id="toast" role="status"></p>
+  <div class="tools">
+    <button id="center" aria-label="Go to the last location"><svg viewBox="0 0 24 24"><path d="M20.5 3.5 3.8 10.4l7.3 2.5 2.5 7.3z"/></svg></button>
+    <button id="again" aria-label="Look again"><svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.8 3v4.4h-4.4"/></svg></button>
+  </div>
+  <section class="sheet" id="sheet" aria-label="Xteink">
+    <div class="pull" id="pull">
+      <button class="grip" id="grip" aria-label="Make this panel larger or smaller"><i></i></button>
+      <h1 id="where">Looking for your Xteink</h1>
+      <p class="when" id="when"></p>
+    </div>
+    <div class="body" id="body">
+      <p class="problem" id="problem" role="alert" hidden></p>
+      <div class="figures"><p id="battery" hidden><span id="percent"></span><sup>%</sup><small>Battery</small></p><p id="near" hidden><span id="metres"></span><sup>m</sup><small>Within</small></p><p id="times" hidden><span id="count"></span><small>Places</small></p></div>
+      <div class="cards">
+        <button class="card" id="ping"><b>Ping</b><span id="pingnote">Flash its light</span></button>
+        <a class="card" id="go" target="_blank" rel="noopener noreferrer"><b>Directions</b><span id="gonote">Open in Maps</span></a>
+        <button class="card light" id="wake"><b>Wake</b><span id="wakenote">Keep on for 10 min</span></button>
+        <button class="card light" id="last"><b>Last location</b><span id="lastnote">&nbsp;</span></button>
+      </div>
+      <label class="row"><span>Trail of the last 10 locations</span><input type="checkbox" role="switch" id="trail"></label>
+      <h2>Last 10 locations</h2>
+      <ol id="list"></ol>
+      <p class="credit">Map: OpenFreeMap, © OpenMapTiles, data from OpenStreetMap</p>
+    </div>
+  </section>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
