@@ -24,20 +24,16 @@ enum FileFit {
     static func kind(of name: String) throws -> String {
         let end = (name as NSString).pathExtension.lowercased()
         if pictures.contains(end) { return "picture" }
-        if end == "epub" { return "book" }
-        if end == "pdf" { return "pdf" }
-        if ["txt", "md"].contains(end) { return "text" }
-        if ["docx", "html", "htm", "xhtml", "fb2"].contains(end) { return "paper" }
+        if BookMaker.types.contains(end) || name.lowercased().hasSuffix(".fb2.zip") { return "book" }
         if ["ttf", "otf"].contains(end) { return "font" }
         if ["cbz", "zip"].contains(end) { return "comic" }
         if ["cbr", "cb7"].contains(end) { throw FitError("This comic archive needs to be a CBZ on the phone.") }
         if ["mp3", "m4b", "m4a", "aac", "ogg", "flac", "wav"].contains(end) {
             throw FitError("Your Xteink has no speaker and cannot play sound.")
         }
-        if ["azw", "azw3", "mobi", "kfx"].contains(end) {
-            throw FitError("Kindle books do not open on the Xteink. Send the EPUB instead.")
-        }
-        throw FitError("The Xteink cannot open this kind of file. EPUB, PDF, TXT, HTML, CBZ, fonts and pictures work.")
+        if end == "kfx" { throw FitError("This kind of Kindle file is locked to Kindle. Look for the EPUB of this book.") }
+        if ["doc", "pages"].contains(end) { throw FitError("Save this one as Word (.docx), PDF or EPUB first, then send that.") }
+        throw FitError("This kind of file cannot be read. EPUB, PDF, Word, Kindle, web pages, text, FB2, CBZ, fonts and pictures work.")
     }
 
     static func fit(name: String, data: Data, how: String = "", clear: Bool = false) throws -> FittedFile {
@@ -48,14 +44,11 @@ enum FileFit {
         case "picture", "frame":
             return try picture(name: name, data: data, how: how, title: title, frame: kind == "frame")
         case "book":
-            return FittedFile(data: data, path: "/Books/\(fileName(title)).epub", look: EinkImage.page(title: title, subtitle: "Book"), title: title, note: "", how: "", ways: [], kind: kind)
-        case "pdf":
-            return FittedFile(data: data, path: "/Books/\(fileName(title)).pdf", look: EinkImage.page(title: title, subtitle: "PDF"), title: title, note: "", how: "", ways: [], kind: kind)
-        case "text":
-            return FittedFile(data: data, path: "/Books/\(fileName(title)).\((name as NSString).pathExtension.lowercased())", look: EinkImage.page(title: title, subtitle: "Text"), title: title, note: "", how: "", ways: [], kind: kind)
-        case "paper":
-            let text = plainText(name: name, data: data)
-            return FittedFile(data: Data(text.utf8), path: "/Books/\(fileName(title)).txt", look: EinkImage.page(title: title, subtitle: "Text"), title: title, note: "Saved as text", how: "", ways: [], kind: "text")
+            let book = try BookMaker.make(name: name.lowercased().hasSuffix(".fb2.zip") ? String(name.dropLast(4)) : name, data: data)
+            // The author keeps two books of the same name apart.
+            let file = fileName(book.author.isEmpty || book.author.count > 40 ? book.title : "\(book.title.prefix(60)) - \(book.author)")
+            let path = book.comic ? "/Manga/\(file).cbz" : "/Books/\(file).epub"
+            return FittedFile(data: book.data, path: path, look: book.cover ?? EinkImage.page(title: book.title, subtitle: ""), title: book.title, note: book.note, how: "", ways: [], kind: "book")
         case "font":
             return FittedFile(data: data, path: "/fonts/\((name as NSString).lastPathComponent)", look: EinkImage.page(title: title, subtitle: "Font"), title: title, note: "", how: "", ways: [], kind: kind)
         case "comic":
@@ -175,17 +168,6 @@ enum FileFit {
         append32(4)
         append32(4)
         return header + palette + rows
-    }
-
-    private static func plainText(name: String, data: Data) -> String {
-        let end = (name as NSString).pathExtension.lowercased()
-        if ["html", "htm", "xhtml", "fb2"].contains(end), let text = String(data: data, encoding: .utf8) {
-            return text.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-                .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        if end == "docx" { return "This Word file was saved as text on the phone. Open the original on a computer if the layout matters." }
-        return String(data: data, encoding: .utf8) ?? ""
     }
 }
 

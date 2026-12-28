@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import UniformTypeIdentifiers
 #if canImport(UIKit)
 import UIKit
@@ -6,212 +7,181 @@ import UIKit
 import AppKit
 #endif
 
+/// Pick a book and it goes. It is made to fit first, and waits by itself when the reader sleeps.
 struct NativeSendView: View {
     @EnvironmentObject var model: AppModel
+    var onMore: () -> Void = {}
     @State private var items: [DeviceSend.QueueItem] = []
-    @State private var thumb: Data?
-    @State private var label = "Looking for the reader"
-    @State private var about = ""
-    @State private var note = ""
     @State private var picking = false
-    @State private var busy = false
+    @State private var photos: [PhotosPickerItem] = []
+
+    private var waiting: Bool { items.contains { $0.state == "queued" } && !items.contains { $0.state == "sending" } }
+    private var unpaired: Bool { !ReaderHub.shared.paired }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Send")
-                        .font(Look.font(30, .light))
-                    Spacer()
-                }
+        GeometryReader { geo in page(top: max(geo.safeAreaInsets.top, 52)) }
+            .ignoresSafeArea(edges: .top)
+            .background(Look.ink.ignoresSafeArea())
+            #if os(iOS)
+            .statusBarHidden()
+            #endif
+    }
 
-                screen
-                    .frame(maxWidth: 220)
-                    .frame(maxWidth: .infinity)
+    /// The title sits beside the camera.
+    private func page(top: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            // iOS keeps touches beside the camera to itself, so only the title goes up there.
+            Text("Send").font(Look.font(26, .light))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 26)
+                .frame(height: top, alignment: .bottom)
 
-                Text(label)
-                    .font(Look.font(17, .medium))
-                    .frame(maxWidth: .infinity)
-                Text(about)
-                    .font(Look.font(14))
-                    .foregroundStyle(Color(white: 0.62))
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
+            if items.isEmpty && model.adding == 0 { empty } else { list }
 
+            VStack(spacing: 14) {
+                if !model.addNote.isEmpty { hint(model.addNote).onTapGesture { model.addNote = "" } } else if unpaired { hint("Pair the reader under Link first.") } else if waiting { hint("Press the reader's power button to send now. Or leave this open and it goes when the reader next wakes.") }
                 HStack(spacing: 10) {
-                    Button("Add files") { picking = true }
-                        .buttonStyle(.glass)
-                        .frame(maxWidth: .infinity)
-                    Button(readyCount == 0 ? "Connect" : (readyCount == 1 ? "Send" : "Send \(readyCount)")) {
-                        if readyCount == 0 { refresh(force: true) } else { sendReady() }
+                    Button { picking = true } label: { wide("Add books").foregroundStyle(Look.ink).background(Look.bone, in: Capsule()) }
+                    PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) {
+                        wide("Photos").foregroundStyle(Look.bone).background(Look.raised, in: Capsule())
                     }
-                    .buttonStyle(.glassProminent).tint(Look.bone).foregroundStyle(Look.ink)
-                    .frame(maxWidth: .infinity)
-                    .disabled(busy)
-                }
-
-                if items.isEmpty {
-                    Text("Books, pictures, comics and fonts added here are made to fit \(model.readerName) first.")
-                        .font(Look.font(14))
-                        .foregroundStyle(Color(white: 0.62))
-                } else {
-                    ForEach(items) { item in
-                        HStack(spacing: 12) {
-                            look(item.look)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(item.title).font(Look.font(16, .medium))
-                                Text(line(item))
-                                    .font(Look.font(13))
-                                    .foregroundStyle(Color(white: 0.62))
-                            }
-                            Spacer()
-                            if !["queued", "sending", "checking"].contains(item.state) {
-                                Button("Remove") { drop(item.id) }
-                                    .font(Look.font(13, .medium))
-                            }
-                        }
-                        .padding(12)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                    .frame(width: 104)
+                    Menu {
+                        Button("Book store, comics and more", action: onMore)
+                        if items.contains(where: { $0.state == "sent" }) { Button("Clear sent") { model.deviceSend.clearSent(); refresh() } }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 18, weight: .medium)).foregroundStyle(Look.bone)
+                            .frame(width: 54, height: 54).background(Look.raised, in: Circle()).contentShape(Circle())
                     }
+                    .accessibilityLabel("More")
                 }
-
-                if !note.isEmpty {
-                    Text(note)
-                        .font(Look.font(13))
-                        .foregroundStyle(Color(white: 0.62))
-                }
+                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 18)
-            .padding(.bottom, 120)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 74)
         }
-        .background(Look.ink.ignoresSafeArea())
-        .foregroundStyle(.white)
+        .foregroundStyle(Look.bone)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result else { return }
-            add(urls)
+            if case .success(let urls) = result { model.take(urls) }
         }
-        .onAppear { refresh(force: true) }
-        .onChange(of: model.readerName) { _, _ in refresh(force: true) }
-        .onChange(of: model.reloadToken) { _, _ in refresh(force: true) }
+        .onChange(of: photos) { _, chosen in
+            guard !chosen.isEmpty else { return }
+            photos = []
+            for (i, photo) in chosen.enumerated() {
+                let end = photo.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                let name = "Photo \(Self.stamp.string(from: Date()))\(chosen.count > 1 ? " \(i + 1)" : "").\(end)"
+                Task { if let data = try? await photo.loadTransferable(type: Data.self) { model.take(picture: data, name: name) } }
+            }
+        }
         .task {
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 60_000_000_000)
-                if model.tab == .send { refresh(force: false) }
+                refresh()
+                let busy = model.adding > 0 || items.contains { ["queued", "sending"].contains($0.state) }
+                try? await Task.sleep(for: .milliseconds(busy ? 250 : 900))
             }
         }
     }
 
-    private var readyCount: Int { items.filter { $0.state == "ready" }.count }
+    private static let stamp: DateFormatter = {
+        let format = DateFormatter()
+        format.dateFormat = "d MMM HH.mm.ss"
+        return format
+    }()
 
-    @ViewBuilder
-    private var screen: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 18).fill(Color(white: 0.12))
-            if let thumb, let shown = platformImage(thumb) {
-                shown
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .padding(10)
-            } else {
-                Text("No screen yet")
-                    .foregroundStyle(Color(white: 0.6))
-            }
+    private var empty: some View {
+        VStack(spacing: 10) {
+            Text("Any book, straight to \(model.readerName)").font(Look.font(24, .light))
+            Text("EPUB, PDF, Word, Kindle, web pages and text are turned into a clean book first.")
+                .font(Look.font(16)).foregroundStyle(Look.quiet)
         }
-        .aspectRatio(480 / 800, contentMode: .fit)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func look(_ data: Data?) -> some View {
-        Group {
-            if let data, let shown = platformImage(data) {
-                shown.resizable().scaledToFill()
-            } else {
-                Color(white: 0.18)
+    private var list: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                if model.adding > 0 {
+                    HStack(spacing: 16) {
+                        RoundedRectangle(cornerRadius: 4).fill(Look.raised).frame(width: 60, height: 90).overlay { ProgressView().tint(Look.bone) }
+                        Text(model.adding == 1 ? "Making it fit" : "Making \(model.adding) fit").font(Look.font(18))
+                        Spacer()
+                    }
+                    .padding(.vertical, 12)
+                }
+                ForEach(items.reversed()) { item in
+                    row(item)
+                    Rectangle().fill(Look.bone.opacity(0.08)).frame(height: 1)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 10)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func row(_ item: DeviceSend.QueueItem) -> some View {
+        HStack(spacing: 16) {
+            cover(item.look)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(item.title).font(Look.font(19)).lineLimit(2)
+                Text(line(item)).font(Look.font(15)).foregroundStyle(Look.quiet).lineLimit(3)
+                if item.state == "sending" {
+                    ProgressView(value: min(1, item.part)).tint(Look.bone).padding(.top, 4)
+                }
+            }
+            Spacer(minLength: 0)
+            if item.state == "ready" { quiet(item.why.isEmpty ? "Send" : "Try again") { model.deviceSend.sendItem(item.id); refresh() } }
+            if item.state != "sending" {
+                Button { model.deviceSend.dropItem(item.id); refresh() } label: {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .medium)).foregroundStyle(Look.quiet)
+                        .frame(width: 36, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(item.title) from this list")
             }
         }
-        .frame(width: 42, height: 64)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .padding(.vertical, 12)
     }
 
     private func line(_ item: DeviceSend.QueueItem) -> String {
         if !item.why.isEmpty { return item.why }
-        if !item.note.isEmpty { return item.note }
         switch item.state {
-        case "ready": return "Ready to send"
-        case "queued": return "Waiting"
-        case "sending": return "Sending"
-        case "sent": return "On \(model.readerName)"
-        default: return item.state
+        case "queued": return "Waiting for the reader"
+        case "sending": return "Sending \(Int(min(1, item.part) * 100))%"
+        case "sent": return item.note.contains(". ") ? "On \(model.readerName). \(item.note.components(separatedBy: ". ").last ?? "")" : "On \(model.readerName)"
+        case "kept": return "Saved on this phone"
+        default: return item.note.isEmpty ? "Ready" : item.note
         }
     }
 
-    private func refresh(force: Bool) {
-        busy = true
-        DispatchQueue.global().async {
-            let status = model.deviceSend.readerStatus()
-            let thumb = model.deviceSend.thumbnail()
-            let queue = model.deviceSend.queue()
-            DispatchQueue.main.async {
-                items = queue
-                self.thumb = thumb.png
-                let name = status["name"] as? String ?? model.readerName
-                if status["there"] as? Bool == true {
-                    let battery = status["battery"] as? Int
-                    let asleep = status["asleep"] as? Bool == true
-                    label = name
-                    about = battery.map { "Battery \($0)%. \(asleep ? "Asleep, and listening." : "Awake, on your Wi-Fi.")" } ?? (asleep ? "Asleep, and listening." : "Awake, on your Wi-Fi.")
-                } else {
-                    label = "\(name) is resting"
-                    about = (status["why"] as? String) ?? "Connect looks for it on this Wi-Fi."
-                }
-                if force { note = "" }
-                busy = false
-            }
+    private func refresh() {
+        let queue = model.deviceSend.queue()
+        if queue != items { items = queue }
+    }
+
+    private func cover(_ data: Data?) -> some View {
+        Group {
+            if let data, let image = ControlView.image(data) { image.resizable().scaledToFill() } else { Look.raised }
         }
+        .frame(width: 60, height: 90)
+        .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 
-    private func add(_ urls: [URL]) {
-        busy = true
-        DispatchQueue.global().async {
-            var problem = ""
-            for url in urls {
-                let access = url.startAccessingSecurityScopedResource()
-                defer { if access { url.stopAccessingSecurityScopedResource() } }
-                do {
-                    let data = try Data(contentsOf: url)
-                    try model.deviceSend.addFile(name: url.lastPathComponent, data: data)
-                } catch {
-                    problem = error.localizedDescription
-                }
-            }
-            let queue = model.deviceSend.queue()
-            DispatchQueue.main.async {
-                items = queue
-                note = problem
-                busy = false
-            }
+    private func hint(_ text: String) -> some View {
+        Text(text).font(Look.font(15)).foregroundStyle(Look.quiet).multilineTextAlignment(.center).padding(.horizontal, 10)
+    }
+
+    private func wide(_ text: String) -> some View {
+        Text(text).font(Look.font(18, .medium)).frame(maxWidth: .infinity, minHeight: 54).contentShape(Capsule())
+    }
+
+    private func quiet(_ text: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text).font(Look.font(16)).foregroundStyle(Look.bone.opacity(0.72)).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
         }
-    }
-
-    private func sendReady() {
-        model.deviceSend.sendReady()
-        items = model.deviceSend.queue()
-        note = "Sending to \(model.readerName)."
-    }
-
-    private func drop(_ id: String) {
-        model.deviceSend.dropItem(id)
-        items = model.deviceSend.queue()
-    }
-
-    private func platformImage(_ data: Data) -> Image? {
-        #if canImport(UIKit)
-        guard let image = UIImage(data: data) else { return nil }
-        return Image(uiImage: image)
-        #else
-        guard let image = NSImage(data: data) else { return nil }
-        return Image(nsImage: image)
-        #endif
+        .buttonStyle(.plain)
     }
 }

@@ -9,6 +9,10 @@
 /* Begin PBXBuildFile section */
 		013540ECE334EBB0F5337702 /* ReaderPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223C37995F6F5C565C301623 /* ReaderPreview.swift */; };
 		A1B8E0C1D2F3405162738401 /* ReaderHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738403 /* ReaderHub.swift */; };
+		A1B8E0C1D2F3405162738421 /* AppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738423 /* AppsView.swift */; };
+		A1B8E0C1D2F3405162738451 /* KindleText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738453 /* KindleText.swift */; };
+		A1B8E0C1D2F3405162738441 /* BookMaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738443 /* BookMaker.swift */; };
+		A1B8E0C1D2F3405162738431 /* Zip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738433 /* Zip.swift */; };
 		0303C46DCC6BC2AC48EEE11E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 840BC45C65392542DE124436 /* Assets.xcassets */; };
 		0F0B1E317211F81F5295828B /* LocalHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E38AD2E3FC6B5D73B944708 /* LocalHTTPServer.swift */; };
 		11032ACB677E79F120D04E0D /* ReaderRadio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DF88E4211930FE74D5F2ED5 /* ReaderRadio.swift */; };
@@ -20,11 +24,16 @@
 		4782D339A097AE4D279329AB /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA24F90B02451E514BBEC436 /* AppModel.swift */; };
 		4CE477F93793D54B0DB8EFBE /* X4Link.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6940F2AED71CB561FCDD6EA3 /* X4Link.swift */; };
 		4F44A07804071D1F11F6CFCC /* Web in Resources */ = {isa = PBXBuildFile; fileRef = DC29D574979A0B6924070A78 /* Web */; };
+		A1B8E0C1D2F3405162738411 /* ReaderApps in Resources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738413 /* ReaderApps */; };
 		4FCFD8B7A93952D01B1C87B9 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F9EA3113BA00C18BF43D4F2 /* KeychainStore.swift */; };
 		5C3773654A8C68D7AE63DA8D /* FileFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C2D52F07F0FCD711CE4C064 /* FileFit.swift */; };
 		670412B9A23CC05EFDC40A4E /* X4Pair.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD37DFDDA4B6985322C4E9B0 /* X4Pair.swift */; };
 		6AD34180643860745F884674 /* ReaderPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223C37995F6F5C565C301623 /* ReaderPreview.swift */; };
 		A1B8E0C1D2F3405162738402 /* ReaderHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738403 /* ReaderHub.swift */; };
+		A1B8E0C1D2F3405162738422 /* AppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738423 /* AppsView.swift */; };
+		A1B8E0C1D2F3405162738452 /* KindleText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738453 /* KindleText.swift */; };
+		A1B8E0C1D2F3405162738442 /* BookMaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738443 /* BookMaker.swift */; };
+		A1B8E0C1D2F3405162738432 /* Zip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738433 /* Zip.swift */; };
 		6EDF332C5C1768AD79B156C4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A3F11F6962B0DC2DB0312454 /* PrivacyInfo.xcprivacy */; };
 		6EF431566F48E2183CE0345E /* LocationHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CE4FF4180B15CEFF43C766D /* LocationHistory.swift */; };
 		7111BD92853A494ACC74FA18 /* LocalHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E38AD2E3FC6B5D73B944708 /* LocalHTTPServer.swift */; };
@@ -39,6 +48,7 @@
 		BF236C2EDA59716D254B775E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A3F11F6962B0DC2DB0312454 /* PrivacyInfo.xcprivacy */; };
 		C2EA61C99B70442B7452F1FD /* NativeFindView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69F677A144122A82BAB78F0D /* NativeFindView.swift */; };
 		C7E3E03557889F6BBCA5B069 /* Web in Resources */ = {isa = PBXBuildFile; fileRef = DC29D574979A0B6924070A78 /* Web */; };
+		A1B8E0C1D2F3405162738412 /* ReaderApps in Resources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738413 /* ReaderApps */; };
 		C8E62693C4EAFC2BF006740C /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F03B8A687C14978A54662EB /* ContentView.swift */; };
 		C9EC800AC83ED23E20C55BDF /* X4Link.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6940F2AED71CB561FCDD6EA3 /* X4Link.swift */; };
 		CA3E8E2068E111E609AD609C /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA24F90B02451E514BBEC436 /* AppModel.swift */; };
@@ -59,6 +69,10 @@
 		1BF4981AAAB22814C5C46FEF /* NativeSendView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSendView.swift; sourceTree = "<group>"; };
 		223C37995F6F5C565C301623 /* ReaderPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPreview.swift; sourceTree = "<group>"; };
 		A1B8E0C1D2F3405162738403 /* ReaderHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderHub.swift; sourceTree = "<group>"; };
+		A1B8E0C1D2F3405162738423 /* AppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppsView.swift; sourceTree = "<group>"; };
+		A1B8E0C1D2F3405162738453 /* KindleText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KindleText.swift; sourceTree = "<group>"; };
+		A1B8E0C1D2F3405162738443 /* BookMaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookMaker.swift; sourceTree = "<group>"; };
+		A1B8E0C1D2F3405162738433 /* Zip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zip.swift; sourceTree = "<group>"; };
 		2CE4FF4180B15CEFF43C766D /* LocationHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationHistory.swift; sourceTree = "<group>"; };
 		2DF88E4211930FE74D5F2ED5 /* ReaderRadio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderRadio.swift; sourceTree = "<group>"; };
 		35FABAF27FD09F4E25228DCD /* WebPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPane.swift; sourceTree = "<group>"; };
@@ -80,6 +94,7 @@
 		CD37DFDDA4B6985322C4E9B0 /* X4Pair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = X4Pair.swift; sourceTree = "<group>"; };
 		D3E9A7866DF1D5429FE476F8 /* Xteink.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Xteink.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		DC29D574979A0B6924070A78 /* Web */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Web; path = Xteink/Web; sourceTree = SOURCE_ROOT; };
+		A1B8E0C1D2F3405162738413 /* ReaderApps */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ReaderApps; path = Xteink/ReaderApps; sourceTree = SOURCE_ROOT; };
 		F369B7827E16F1018B3552CD /* DeviceFind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceFind.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -120,9 +135,14 @@
 				A3F11F6962B0DC2DB0312454 /* PrivacyInfo.xcprivacy */,
 				223C37995F6F5C565C301623 /* ReaderPreview.swift */,
 				A1B8E0C1D2F3405162738403 /* ReaderHub.swift */,
+				A1B8E0C1D2F3405162738423 /* AppsView.swift */,
+				A1B8E0C1D2F3405162738453 /* KindleText.swift */,
+				A1B8E0C1D2F3405162738443 /* BookMaker.swift */,
+				A1B8E0C1D2F3405162738433 /* Zip.swift */,
 				2DF88E4211930FE74D5F2ED5 /* ReaderRadio.swift */,
 				661A18D7C52B9446D638E6AC /* SettingsView.swift */,
 				DC29D574979A0B6924070A78 /* Web */,
+				A1B8E0C1D2F3405162738413 /* ReaderApps */,
 				35FABAF27FD09F4E25228DCD /* WebPane.swift */,
 				6940F2AED71CB561FCDD6EA3 /* X4Link.swift */,
 				CD37DFDDA4B6985322C4E9B0 /* X4Pair.swift */,
@@ -215,6 +235,7 @@
 				E798B1A8664FB4E9002C7DA4 /* Assets.xcassets in Resources */,
 				6EDF332C5C1768AD79B156C4 /* PrivacyInfo.xcprivacy in Resources */,
 				C7E3E03557889F6BBCA5B069 /* Web in Resources */,
+				A1B8E0C1D2F3405162738412 /* ReaderApps in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -225,6 +246,7 @@
 				0303C46DCC6BC2AC48EEE11E /* Assets.xcassets in Resources */,
 				BF236C2EDA59716D254B775E /* PrivacyInfo.xcprivacy in Resources */,
 				4F44A07804071D1F11F6CFCC /* Web in Resources */,
+				A1B8E0C1D2F3405162738411 /* ReaderApps in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -249,6 +271,10 @@
 				EE3C75C3F4B0D2E41B2C7C85 /* NativeSendView.swift in Sources */,
 				013540ECE334EBB0F5337702 /* ReaderPreview.swift in Sources */,
 				A1B8E0C1D2F3405162738401 /* ReaderHub.swift in Sources */,
+				A1B8E0C1D2F3405162738421 /* AppsView.swift in Sources */,
+				A1B8E0C1D2F3405162738451 /* KindleText.swift in Sources */,
+				A1B8E0C1D2F3405162738441 /* BookMaker.swift in Sources */,
+				A1B8E0C1D2F3405162738431 /* Zip.swift in Sources */,
 				962AD12375733AD3A9D1A881 /* ReaderRadio.swift in Sources */,
 				E9055CCE6A8F0E52941046A2 /* SettingsView.swift in Sources */,
 				37256DC03CD1B00EE73D1EAF /* WebPane.swift in Sources */,
@@ -276,6 +302,10 @@
 				3CD0BF8FB42904FB9693F7A2 /* NativeSendView.swift in Sources */,
 				6AD34180643860745F884674 /* ReaderPreview.swift in Sources */,
 				A1B8E0C1D2F3405162738402 /* ReaderHub.swift in Sources */,
+				A1B8E0C1D2F3405162738422 /* AppsView.swift in Sources */,
+				A1B8E0C1D2F3405162738452 /* KindleText.swift in Sources */,
+				A1B8E0C1D2F3405162738442 /* BookMaker.swift in Sources */,
+				A1B8E0C1D2F3405162738432 /* Zip.swift in Sources */,
 				11032ACB677E79F120D04E0D /* ReaderRadio.swift in Sources */,
 				7AD5EE6A834DE4C6ADE0D7FF /* SettingsView.swift in Sources */,
 				E9BBAB12C7EC83549ADAE985 /* WebPane.swift in Sources */,
@@ -295,7 +325,7 @@
 				CODE_SIGN_ENTITLEMENTS = Xteink/Xteink.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				ENABLE_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Xteink/Info.plist;
@@ -443,7 +473,7 @@
 				CODE_SIGN_ENTITLEMENTS = Xteink/Xteink.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				ENABLE_PREVIEWS = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Xteink/Info.plist;

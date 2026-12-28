@@ -10,6 +10,7 @@ struct XteinkApp: App {
                 .environmentObject(model)
                 .preferredColorScheme(.dark)
                 .onAppear { model.start() }
+                .onOpenURL { model.take([$0]) }
                 #if os(macOS)
                 .frame(minWidth: 820, minHeight: 700)
                 #endif

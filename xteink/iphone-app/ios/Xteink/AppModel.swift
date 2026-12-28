@@ -3,7 +3,7 @@ import Combine
 import CoreLocation
 
 enum AppTab: String, CaseIterable {
-    case send, control, find, link
+    case send, control, apps, find, link
 }
 
 final class AppModel: ObservableObject {
@@ -20,6 +20,8 @@ final class AppModel: ObservableObject {
     @Published var sendURL: URL?
     @Published var findURL: URL?
     @Published var reloadToken = 0
+    @Published var adding = 0
+    @Published var addNote = ""
 
     let sendServer = LocalHTTPServer(name: "send")
     let findServer = LocalHTTPServer(name: "find")
@@ -68,6 +70,43 @@ final class AppModel: ObservableObject {
         self.tab = tab
         if tab == .find { findLoaded = true }
         if tab == .send { sendPage = sendPage }
+    }
+
+    /// Books opened here from Files, Mail, Safari and other apps.
+    func take(_ urls: [URL]) {
+        tab = .send
+        adding += urls.count
+        addNote = ""
+        DispatchQueue.global(qos: .userInitiated).async {
+            for url in urls {
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                var problem = ""
+                var got: Data?
+                var wrong: NSError?
+                // Files that still live in iCloud are fetched first.
+                NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &wrong) { got = try? Data(contentsOf: $0) }
+                if let got { problem = self.fit(url.lastPathComponent, got) } else { problem = "It could not be opened." }
+                self.added(url.lastPathComponent, problem)
+            }
+        }
+    }
+
+    func take(picture data: Data, name: String) {
+        adding += 1
+        addNote = ""
+        DispatchQueue.global(qos: .userInitiated).async { self.added(name, self.fit(name, data)) }
+    }
+
+    private func fit(_ name: String, _ data: Data) -> String {
+        do { try deviceSend.addFile(name: name, data: data, send: true); return "" } catch { return error.localizedDescription }
+    }
+
+    private func added(_ name: String, _ problem: String) {
+        DispatchQueue.main.async {
+            self.adding = max(0, self.adding - 1)
+            if !problem.isEmpty { self.addNote += (self.addNote.isEmpty ? "" : "\n") + "\(name): \(problem)" }
+        }
     }
 
     func openSendPage(_ page: String) {

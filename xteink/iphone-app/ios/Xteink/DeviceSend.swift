@@ -10,6 +10,7 @@ final class DeviceSend {
     private var shelf: [String: Any] = ["sites": [], "manga": [], "shops": [], "told": ""]
     private var reader: [String: Any] = ["step": "", "battery": NSNull(), "why": ""]
     private var stop = false
+    private var travelling = false
     private var lastScreen = EinkImage.page(title: "Xteink", subtitle: "No screen yet")
     private var lastThumbAt = Date.distantPast
     private var hasCapturedScreen = false
@@ -99,10 +100,15 @@ final class DeviceSend {
         }
     }
 
+    /// Converts without holding the lock: a big book takes a moment and the screen reads the queue meanwhile.
     private func add(_ request: HTTPRequest) -> HTTPResponse {
         let name = request.query["name"] ?? "file"
-        do {
-            let made = try FileFit.fit(name: name, data: request.body, clear: request.query["clear"] == "1")
+        lock.unlock()
+        let result = Result { try FileFit.fit(name: name, data: request.body, clear: request.query["clear"] == "1") }
+        lock.lock()
+        switch result {
+        case .failure(let error): return .json(["why": error.localizedDescription], status: 422)
+        case .success(let made):
             let id = String(UUID().uuidString.prefix(12)).replacingOccurrences(of: "-", with: "").lowercased()
             var item: [String: Any] = [
                 "id": id, "title": made.title, "name": name, "kind": made.kind, "state": "ready", "note": made.note,
@@ -113,15 +119,17 @@ final class DeviceSend {
                 for i in items.indices { items[i]["sleep"] = false }
                 item["sleep"] = true
             }
+            // Adding the same thing again replaces the earlier copy.
+            let same = items.filter { $0["path"] as? String == made.path && !["sending", "checking"].contains($0["state"] as? String ?? "") }.compactMap { $0["id"] as? String }
+            for old in same { forgetItem(old) }
             items.append(item)
             looks[id] = made.look
             fitted[id] = made.data
-            originals[id] = request.body
+            if !made.ways.isEmpty { originals[id] = request.body }
+            store(id)
             save()
             if request.query["auto"] == "1" { send(ids: [id]) }
             return .json(everything())
-        } catch {
-            return .json(["why": error.localizedDescription], status: 422)
         }
     }
 
@@ -131,28 +139,73 @@ final class DeviceSend {
             let state = items[i]["state"] as? String ?? ""
             if (ids == nil && state == "ready") || (ids?.contains(id) == true && ["ready", "kept"].contains(state)) {
                 items[i]["state"] = "queued"
+                items[i]["why"] = ""
+                items[i]["done"] = 0
                 items[i]["of"] = items[i]["made"] ?? 1
             }
         }
         reader["step"] = "waiting"
+        reader["why"] = ""
         stop = false
         save()
-        DispatchQueue.global().async { [weak self] in self?.travel() }
+        keepGoing()
+    }
+
+    /// Sends what is waiting, now or as soon as the reader answers.
+    func resume() {
+        lock.lock(); defer { lock.unlock() }
+        if !travelling, items.contains(where: { $0["state"] as? String == "queued" }) { stop = false; keepGoing() }
+    }
+
+    /// Stops looking while the app is out of sight. A book on its way still finishes.
+    func pause() {
+        lock.lock(); defer { lock.unlock() }
+        if !items.contains(where: { $0["state"] as? String == "sending" }) { stop = true }
+    }
+
+    var isMoving: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return items.contains { $0["state"] as? String == "sending" }
+    }
+
+    private func keepGoing() {
+        guard !travelling else { return }
+        travelling = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in self?.travel() }
     }
 
     private func travel() {
-        do {
-            try ReaderHub.shared.run { try self.carry($0) }
-        } catch {
+        var searchAt = Date().addingTimeInterval(45)
+        while true {
             lock.lock()
-            reader["step"] = ""
-            reader["why"] = error.localizedDescription
-            for i in items.indices where ["queued", "sending", "checking"].contains(items[i]["state"] as? String ?? "") {
-                items[i]["state"] = "ready"
-                items[i]["why"] = error.localizedDescription
+            guard !stop, items.contains(where: { $0["state"] as? String == "queued" }) else {
+                travelling = false
+                reader["step"] = ""
+                if stop { for i in items.indices where items[i]["state"] as? String == "sending" { items[i]["state"] = "queued" } }
+                save()
+                lock.unlock()
+                return
             }
-            save()
             lock.unlock()
+            do {
+                // Mostly the address that worked before; now and then the whole Wi-Fi, in case it moved.
+                let wide = Date() > searchAt
+                if wide { searchAt = Date().addingTimeInterval(300) }
+                try ReaderHub.shared.run(wide ? .full : .quick) { try self.carry($0) }
+            } catch {
+                let wrongKey: Bool = { if case X4Refusal.wrongKey = error { return true } else { return false } }()
+                let hopeless = !ReaderHub.shared.paired || wrongKey
+                lock.lock()
+                reader["step"] = "waiting"
+                reader["why"] = hopeless ? error.localizedDescription : ""
+                for i in items.indices where ["queued", "sending"].contains(items[i]["state"] as? String ?? "") {
+                    items[i]["state"] = hopeless ? "ready" : "queued"
+                    items[i]["done"] = 0
+                    items[i]["why"] = hopeless ? error.localizedDescription : ""
+                }
+                lock.unlock()
+                if !hopeless { Thread.sleep(forTimeInterval: 0.6) }
+            }
         }
     }
 
@@ -165,52 +218,58 @@ final class DeviceSend {
         lock.unlock()
         while true {
             lock.lock()
-            if stop { lock.unlock(); break }
-            guard let index = items.firstIndex(where: { ($0["state"] as? String) == "queued" }),
-                  let id = items[index]["id"] as? String,
-                  let data = fitted[id],
-                  let path = items[index]["path"] as? String else {
+            guard !stop, let index = items.firstIndex(where: { $0["state"] as? String == "queued" }), let id = items[index]["id"] as? String else {
                 lock.unlock()
-                break
+                return
+            }
+            guard let data = fitted[id], let path = items[index]["path"] as? String else {
+                items[index]["state"] = "ready"
+                items[index]["why"] = "The file is gone from this phone. Add it again."
+                lock.unlock()
+                continue
             }
             items[index]["state"] = "sending"
             let sleep = items[index]["sleep"] as? Bool ?? false
             lock.unlock()
-            try ensureFolder(link, path: path)
-            try link.put(data, path: path) { [weak self] done, of in
-                guard let self else { return }
-                self.lock.lock()
-                if let i = self.items.firstIndex(where: { $0["id"] as? String == id }) {
-                    self.items[i]["done"] = done
-                    self.items[i]["of"] = of
+            do {
+                try ensureFolder(link, path: path)
+                try link.put(data, path: path) { [weak self] done, of in
+                    self?.change(id) { $0["done"] = done; $0["of"] = of }
                 }
-                self.lock.unlock()
+                if sleep {
+                    try link.put(data, path: path.hasPrefix("/.sleep-overlay/") ? "/sleep-overlay.png" : "/sleep.bmp")
+                    _ = try link.ask("set", extra: ["values": ["sleepScreen": path.hasPrefix("/.sleep-overlay/") ? 7 : 2]])
+                }
+            } catch where !link.isBroken {
+                // The reader answered and said no, so asking again would not help. The rest can still go.
+                change(id) { $0["state"] = "ready"; $0["why"] = error.localizedDescription }
+                continue
             }
-            if sleep {
-                try link.put(data, path: path.hasPrefix("/.sleep-overlay/") ? "/sleep-overlay.png" : "/sleep.bmp")
-                _ = try link.ask("set", extra: ["values": ["sleepScreen": path.hasPrefix("/.sleep-overlay/") ? 7 : 2]])
+            change(id) {
+                $0["state"] = $0["keep"] as? Bool == true ? "kept" : "sent"
+                $0["there"] = true
+                $0["done"] = $0["made"] ?? 0
             }
             lock.lock()
-            if let i = items.firstIndex(where: { $0["id"] as? String == id }) {
-                items[i]["state"] = (items[i]["keep"] as? Bool) == true ? "kept" : "sent"
-                items[i]["there"] = true
-                items[i]["done"] = items[i]["made"] ?? 0
-            }
+            save()
             lock.unlock()
         }
-        lock.lock()
-        reader["step"] = ""
-        save()
-        lock.unlock()
     }
 
-    struct QueueItem: Identifiable {
+    private func change(_ id: String, _ body: (inout [String: Any]) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        if let i = items.firstIndex(where: { $0["id"] as? String == id }) { body(&items[i]) }
+    }
+
+
+    struct QueueItem: Identifiable, Equatable {
         var id: String
         var title: String
         var kind: String
         var state: String
         var note: String
         var why: String
+        var part: Double
         var look: Data?
     }
 
@@ -225,23 +284,34 @@ final class DeviceSend {
                 state: item["state"] as? String ?? "",
                 note: item["note"] as? String ?? "",
                 why: item["why"] as? String ?? "",
+                part: Double(item["done"] as? Int ?? 0) / Double(max(1, item["of"] as? Int ?? 1)),
                 look: looks[id]
             )
         }
     }
 
-    func addFile(name: String, data: Data) throws {
+    func addFile(name: String, data: Data, send: Bool = false) throws {
         lock.lock(); defer { lock.unlock() }
-        let response = add(HTTPRequest(method: "POST", path: "/add", query: ["name": name], queryString: "", headers: [:], body: data))
+        let response = add(HTTPRequest(method: "POST", path: "/add", query: ["name": name, "auto": send ? "1" : "0"], queryString: "", headers: [:], body: data))
         if response.status != 200 {
             let why = (try? JSONSerialization.jsonObject(with: response.body) as? [String: Any])?["why"] as? String
             throw X4Error.message(why ?? "That file could not be added.")
         }
     }
 
+    func clearSent() {
+        lock.lock(); defer { lock.unlock() }
+        tidy()
+    }
+
     func sendReady() {
         lock.lock(); defer { lock.unlock() }
         send(ids: nil)
+    }
+
+    func sendItem(_ id: String) {
+        lock.lock(); defer { lock.unlock() }
+        send(ids: [id])
     }
 
     func dropItem(_ id: String) {
@@ -340,16 +410,19 @@ final class DeviceSend {
 
     private func drop(_ request: HTTPRequest) {
         guard let id = json(request)["id"] as? String else { return }
-        items.removeAll { $0["id"] as? String == id }
-        looks[id] = nil; fitted[id] = nil; originals[id] = nil
+        forgetItem(id)
         save()
     }
 
     private func tidy() {
-        let gone = items.filter { $0["state"] as? String == "sent" }.compactMap { $0["id"] as? String }
-        items.removeAll { $0["state"] as? String == "sent" }
-        for id in gone { looks[id] = nil; fitted[id] = nil; originals[id] = nil }
+        for id in items.filter({ $0["state"] as? String == "sent" }).compactMap({ $0["id"] as? String }) { forgetItem(id) }
         save()
+    }
+
+    private func forgetItem(_ id: String) {
+        items.removeAll { $0["id"] as? String == id }
+        looks[id] = nil; fitted[id] = nil; originals[id] = nil
+        for end in ["bin", "png", "orig"] { try? FileManager.default.removeItem(at: root.appendingPathComponent("\(id).\(end)")) }
     }
 
     private func how(_ request: HTTPRequest) {
@@ -364,6 +437,7 @@ final class DeviceSend {
         items[i]["made"] = made.data.count
         looks[id] = made.look
         fitted[id] = made.data
+        store(id)
         save()
     }
 
@@ -446,6 +520,7 @@ final class DeviceSend {
             ])
             looks[id] = EinkImage.page(title: name, subtitle: title)
             fitted[id] = Data()
+            store(id)
             if !stay { send(ids: [id]) }
         }
         save()
@@ -481,7 +556,10 @@ final class DeviceSend {
         let body = json(request)
         let title = body["title"] as? String ?? "Book"
         let url = body["url"] as? String ?? ""
-        guard let data = fetchData(url) else { return }
+        lock.unlock()
+        let found = fetchData(url)
+        lock.lock()
+        guard let data = found else { return }
         let name = FileFit.fileName(title) + ".epub"
         _ = add(HTTPRequest(method: "POST", path: "/add", query: ["name": name, "auto": (body["send"] as? Bool) == true ? "1" : "0"], queryString: "", headers: [:], body: data))
     }
@@ -595,9 +673,12 @@ final class DeviceSend {
         if let data = try? JSONSerialization.data(withJSONObject: payload) {
             try? data.write(to: root.appendingPathComponent("state.json"))
         }
-        for (id, data) in fitted { try? data.write(to: root.appendingPathComponent("\(id).bin")) }
-        for (id, data) in looks { try? data.write(to: root.appendingPathComponent("\(id).png")) }
-        for (id, data) in originals { try? data.write(to: root.appendingPathComponent("\(id).orig")) }
+    }
+
+    private func store(_ id: String) {
+        try? fitted[id]?.write(to: root.appendingPathComponent("\(id).bin"))
+        try? looks[id]?.write(to: root.appendingPathComponent("\(id).png"))
+        try? originals[id]?.write(to: root.appendingPathComponent("\(id).orig"))
     }
 
     private func load() {
@@ -605,8 +686,9 @@ final class DeviceSend {
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
         items = json["items"] as? [[String: Any]] ?? []
         shelf = json["shelf"] as? [String: Any] ?? shelf
-        for item in items {
-            guard let id = item["id"] as? String else { continue }
+        for i in items.indices {
+            guard let id = items[i]["id"] as? String else { continue }
+            if ["sending", "checking"].contains(items[i]["state"] as? String ?? "") { items[i]["state"] = "queued"; items[i]["done"] = 0 }
             fitted[id] = try? Data(contentsOf: root.appendingPathComponent("\(id).bin"))
             looks[id] = try? Data(contentsOf: root.appendingPathComponent("\(id).png"))
             originals[id] = try? Data(contentsOf: root.appendingPathComponent("\(id).orig"))
