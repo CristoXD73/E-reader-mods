@@ -9,7 +9,11 @@ Desk, Bookshelf, wallpapers, sleep, and a Mac simulator of the same reader.
 
 <sub>The Desk, drawing itself when the reader wakes. Two pens trace the live page, then the real page comes on.</sub>
 
-[The Desk](#the-desk) · [Wallpapers](#wallpapers) · [Sleep](#sleep) · [The simulator](#the-simulator) · [Start here](#start-here) · [German flash cards](#german-flash-cards)
+<img src="xteink/pictures/updating.gif" width="234" alt="The updating screen: a brain scan">
+
+<sub>The updating screen.</sub>
+
+[The Desk](#the-desk) · [Updating](#updating) · [Wallpapers](#wallpapers) · [Sleep](#sleep) · [The simulator](#the-simulator) · [Start here](#start-here) · [German flash cards](#german-flash-cards)
 
 </div>
 
@@ -27,21 +31,37 @@ When the reader is switched on, or woken to the home page, two pens draw that pa
 | **From the Mac** | `xteink/bin/x4` copies books, taps, takes screen pictures, changes settings, and installs a new version over Wi-Fi. |
 | **Also on it** | Wordle of the day, Manga, tap a word for its meaning, sleep screens. |
 
+## Updating
+
+The updating screen is the brain-scan animation above.
+
 ## Wallpapers
 
-The reader keeps its pictures in `xteink/wallpapers/`. This is the octopus, dithered for the panel.
+The Wallpaper app sets the picture behind the apps page. The sleep picture stays.
 
 <div align="center">
-<img src="xteink/wallpapers/Octopus.png" width="280" alt="The octopus wallpaper, dithered for the Xteink screen">
-</div>
+<img src="xteink/pictures/wallpaper-chooser.png" width="280" alt="The Wallpaper chooser: Light bar, Street lamp, Koi, and Field">
 
-Off wallpaper is `/sleep.bmp` on the card, set with `xteink/bin/x4 wallpaper PICTURE`.
+<sub>Wallpaper. For the apps page. The sleep picture stays.</sub>
+
+<img src="xteink/pictures/wallpapers-row.png" width="820" alt="The apps page with Light bar, Street lamp, Koi, and Field">
+
+<sub>Light bar, Street lamp, Koi, and Field.</sub>
+</div>
 
 ## Sleep
 
-The same octopus is the sleep picture. While the reader is charging, sleep keeps the front light on. Unplugged, the light goes off and the picture stays, as e-ink does.
+The octopus is the sleep picture. On the left is the darker picture, the same as `xteink/wallpapers/Octopus.png`. On the right is the lighter stored sleep picture.
+
+<div align="center">
+<img src="xteink/pictures/sleep-pair.png" width="560" alt="The octopus sleep picture: darker on the left, lighter on the right">
+</div>
+
+While the reader is charging, sleep keeps the front light on. Unplugged, the light goes off and the picture stays, as e-ink does.
 
 The sleep button sleeps at once. The light lives in the panel that a swipe down from the top edge opens.
+
+Off wallpaper is `/sleep.bmp` on the card, set with `xteink/bin/x4 wallpaper PICTURE`.
 
 ## The simulator
 

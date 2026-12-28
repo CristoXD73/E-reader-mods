@@ -165,6 +165,7 @@ kobo-android-check.txt
 # backups, downloads, the owner's progress and the bought game pictures.
 !/xteink/wallpapers/*.png
 !/xteink/pictures/*.png
+!/xteink/pictures/*.gif
 !/xteink/tools/picturebook/manga.lst
 !/german-cards/**/*.cpp
 !/german-cards/**/*.html
