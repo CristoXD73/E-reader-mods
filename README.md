@@ -5,11 +5,7 @@
 **Our own system on the Xteink X4 Pro.**
 Desk, Bookshelf, wallpapers, sleep, and a Mac simulator of the same reader.
 
-<img src="xteink/pictures/etch.png" width="820" alt="The Xteink Desk drawing itself: clock, current book, reading time, sunrise and sunset">
-
-<sub>The Desk, drawing itself when the reader wakes. Two pens trace the live page, then the real page comes on.</sub>
-
-<img src="xteink/pictures/updating.gif" width="234" alt="The updating screen: a brain scan">
+<img src="xteink/pictures/updating-screen.gif" width="800" alt="The updating screen: a brain scan, Updating, a percentage, and Touch is off until it is done.">
 
 <sub>The updating screen.</sub>
 
@@ -33,7 +29,7 @@ When the reader is switched on, or woken to the home page, two pens draw that pa
 
 ## Updating
 
-The updating screen is the brain-scan animation above.
+The updating screen is the full animation above: the brain scan, Updating, the percentage, and Touch is off until it is done.
 
 ## Wallpapers
 
@@ -51,10 +47,10 @@ The Wallpaper app sets the picture behind the apps page. The sleep picture stays
 
 ## Sleep
 
-The octopus is the sleep picture. On the left is the darker picture, the same as `xteink/wallpapers/Octopus.png`. On the right is the lighter stored sleep picture.
+The octopus is the sleep picture. On the left is sleep with no backlight. On the right is sleep while plugged in, when the front light stays on.
 
 <div align="center">
-<img src="xteink/pictures/sleep-pair.png" width="560" alt="The octopus sleep picture: darker on the left, lighter on the right">
+<img src="xteink/pictures/sleep-pair-lit.png" width="800" alt="The octopus sleep picture: no backlight on the left, backlight while plugged in on the right">
 </div>
 
 While the reader is charging, sleep keeps the front light on. Unplugged, the light goes off and the picture stays, as e-ink does.
