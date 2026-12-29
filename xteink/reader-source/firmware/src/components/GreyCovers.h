@@ -14,6 +14,12 @@ namespace greycovers {
 
 using Cover = std::shared_ptr<const manga::Picture>;
 
+// The points of the frame lie in one long row; a step on the screen, to the right or down, is always the same step there.
+struct Way {
+  int start = 0, right = 0, down = 0;
+};
+Way wayFor(const GfxRenderer& renderer, int x, int y);
+
 // Before a page is drawn, and when it is left.
 void clear();
 void place(const GfxRenderer& renderer, const Cover& cover, int x, int y);

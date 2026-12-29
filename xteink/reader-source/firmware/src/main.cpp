@@ -55,6 +55,7 @@
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
+#include "components/SoftInk.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/BookPlaces.h"
@@ -707,6 +708,7 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
+  softink::setFonts({&ubuntu_8_regular, &ubuntu_10_regular, &ubuntu_10_bold, &ubuntu_12_regular, &ubuntu_12_bold});
 
   sdFontSystem.begin(renderer, smallFontFamily, ui10FontFamily, ui12FontFamily);
 

@@ -2,6 +2,13 @@
 
 The newest version is on top.
 
+## 2.1.0-ours6, build 1229.1758 (not installed yet)
+
+- The Desk and the Bookshelf have soft edges: letters, clock digits, corners and icons use the screen's real greys, also in dark mode.
+- Swipe left: from the Desk to the Bookshelf, then to the next six books. Swipe right goes back. Dots show the page.
+- The shelf remembers 30 books instead of 10.
+- Asleep on the cable: the light also comes on when the cable is put in during sleep (within about two minutes), and stays on when the battery is full.
+
 ## 2.1.0-ours6, build 1229.1651
 
 - New app "Book sites" on the Apps page: the websites where you read books. Add one in Send to Xteink on the PC (Resources, Custom book sites) or type it in on the reader.

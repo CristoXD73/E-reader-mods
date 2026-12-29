@@ -13,6 +13,7 @@
 #include "ClockDigits.h"
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "SoftInk.h"
 #include "UITheme.h"
 #include "icons/blocks.h"
 #include "icons/book.h"
@@ -46,6 +47,14 @@ int rememberedBarThumbHeight[2] = {0, 0};  // on the Bookshelf, on the Desk
 constexpr int GO_DESK = 1000;
 constexpr int GO_SHELF = 1001;
 
+// The part of a bar that is still to come.
+void restOfBar(GfxRenderer& renderer, fui::DrawTarget& target, const fui::Rect rect) {
+  if (softink::on())
+    softink::fill(renderer, rect.x, rect.y, rect.width, rect.height, softink::GREY);
+  else
+    target.fill(rect, fui::Paint::dither(fui::Color::LightGray));
+}
+
 struct tm localNow(bool& known) {
   struct tm now{};
   known = halClock.localTime(now) && now.tm_year >= 125;
@@ -66,9 +75,7 @@ void CoverGridHomeUi::begin(const std::vector<RecentBook>& recent, const SlotTab
   thumbHeight = rememberedThumbHeight;
   barThumbHeight = rememberedBarThumbHeight[onDesk()];
   refreshCoverPaths();
-  bookProgress.fill(-1);
-  for (size_t i = 0; i < books->size() && i < bookProgress.size(); ++i)
-    bookProgress[i] = static_cast<int8_t>(loadBookProgressCached((*books)[i].path));
+  loadProgress();
   progress = hasContinueReading && !books->empty() ? bookProgress[0] : -1;
   doneText.clear();
   if (progress >= 0) {
@@ -77,20 +84,28 @@ void CoverGridHomeUi::begin(const std::vector<RecentBook>& recent, const SlotTab
   }
 }
 
+void CoverGridHomeUi::loadProgress() {
+  bookProgress.fill(-1);
+  for (size_t i = 0; first + i < books->size() && i < bookProgress.size(); ++i)
+    bookProgress[i] = static_cast<int8_t>(loadBookProgressCached((*books)[first + i].path));
+}
+
 void CoverGridHomeUi::refreshCoverPaths() {
   // Do not drop every snapshot here. HomeCoverCache::paint() redraws a slot only
   // when its path, file size, rectangle, orientation or night mode changed, so
   // unchanged covers stay cached across redraws and across visits to Home.
-  for (size_t i = 0; i < books->size() && i < MAX_BOOKS; ++i) refreshCoverPath(i);
+  for (size_t i = 0; i < MAX_BOOKS; ++i) refreshCoverPath(i);
   coverPaths[BAR_COVER] = barThumbHeight > 0 && !books->empty()
                               ? HomeCoverCache::pathFor(books->front().coverBmpPath, barThumbWidthFor(), barThumbHeight)
                               : std::string();
 }
 
 void CoverGridHomeUi::refreshCoverPath(size_t index) {
-  if (index >= books->size() || index >= coverPaths.size()) return;
-  coverPaths[index] =
-      thumbHeight > 0 ? HomeCoverCache::pathFor((*books)[index].coverBmpPath, thumbWidthFor(), thumbHeight) : std::string();
+  if (index >= MAX_BOOKS) return;
+  const size_t book = first + index;
+  coverPaths[index] = thumbHeight > 0 && book < books->size()
+                          ? HomeCoverCache::pathFor((*books)[book].coverBmpPath, thumbWidthFor(), thumbHeight)
+                          : std::string();
 }
 
 int CoverGridHomeUi::thumbHeightFor() const { return thumbHeight > 0 ? thumbHeight : THUMB_HEIGHT; }
@@ -132,9 +147,28 @@ bool CoverGridHomeUi::onDesk() const { return desk && renderer.getScreenWidth() 
 bool CoverGridHomeUi::showDesk(const bool wanted) {
   if (desk == wanted) return false;
   desk = wanted;
+  if (std::exchange(first, 0) != 0) loadProgress();
   pageChanged = true;
   barThumbHeight = rememberedBarThumbHeight[onDesk()];
   refreshCoverPaths();
+  return true;
+}
+
+bool CoverGridHomeUi::showPageOf(const int book) {
+  const int page = book / MAX_BOOKS * MAX_BOOKS;
+  if (onDesk() || book < 0 || book >= static_cast<int>(books->size()) || page == first) return false;
+  first = page;
+  loadProgress();
+  refreshCoverPaths();
+  return true;
+}
+
+bool CoverGridHomeUi::turn(const int way) {
+  if (renderer.getScreenWidth() > renderer.getScreenHeight()) return false;
+  if (desk) return way > 0 && showDesk(false);
+  if (way < 0 && first == 0) return showDesk(true);
+  if (!showPageOf(first + way * MAX_BOOKS)) return false;
+  pageChanged = true;
   return true;
 }
 
@@ -193,6 +227,8 @@ void CoverGridHomeUi::draw(UiScreen& screen) {
     drawHeaderBand();
     return;
   }
+  // Lying down everything is one page.
+  if (std::exchange(first, 0) != 0) refreshCoverPaths();
   // Button boards run tighter above the tabs to make room for the top step.
   const int16_t tabGap = BoardConfig::hasTouch() ? theme.spaceSm : static_cast<int16_t>(4);
   const auto& board = BoardConfig::ACTIVE;
@@ -267,12 +303,13 @@ void CoverGridHomeUi::drawShelf(UiScreen& screen) {
   // Always sized for a full shelf, so the covers do not change size with the number of books.
   if (!fui::fitCoverGrid(body, MAX_BOOKS, screen.target().lineHeight(grid.titleText.font), THUMB_HEIGHT, grid)) return;
   noteThumbHeight(grid.coverSize.height);
-  grid.count = std::min<size_t>(books->size(), MAX_BOOKS);
+  if (books->size() > MAX_BOOKS) drawPageDots(body);
+  grid.count = std::min<size_t>(books->size() - first, MAX_BOOKS);
   grid.columnLayout = fui::CoverGridColumnLayout::SpaceBetween;
   grid.action = SELECT;
   grid.inputMask = fui::InputTouch | fui::InputLongPress;
   // The first book is where the keys start; a ring around it all the time would only be in the way.
-  grid.selectedIndex = selected > 0 && selected < grid.count ? selected : -1;
+  grid.selectedIndex = selected > first && selected < first + static_cast<int>(grid.count) ? selected - first : -1;
   grid.selectionIndicator = fui::CoverGridSelectionIndicator::CoverFrame;
   grid.selectedCoverFrameGap = 5;
   grid.selectedCoverFrameWidth = 4;
@@ -282,7 +319,8 @@ void CoverGridHomeUi::drawShelf(UiScreen& screen) {
   grid.scrollIndicator = false;
   grid.itemProviderUserData = this;
   grid.itemProvider = [](uint16_t index, void* user) {
-    return fui::coverGridItem((*static_cast<CoverGridHomeUi*>(user)->books)[index].title.c_str(), index);
+    const auto& self = *static_cast<CoverGridHomeUi*>(user);
+    return fui::coverGridItem((*self.books)[self.first + index].title.c_str(), self.first + index);
   };
   grid.coverPainterUserData = this;
   grid.coverPainter = [](fui::DrawTarget& target, fui::Rect cover, const fui::CoverGridItem&, uint16_t index,
@@ -310,6 +348,23 @@ void CoverGridHomeUi::drawShelf(UiScreen& screen) {
   fui::coverGrid(screen.frame(), body, grid);
 }
 
+void CoverGridHomeUi::drawPageDots(const fui::Rect body) {
+  constexpr int APART = 22;
+  const int pages = (static_cast<int>(books->size()) + MAX_BOOKS - 1) / MAX_BOOKS;
+  const float y = body.bottom() - 12.f;
+  float x = renderer.getScreenWidth() / 2.f - (pages - 1) * APART / 2.f;
+  for (int page = 0; page < pages; ++page, x += APART) {
+    const bool here = page == first / MAX_BOOKS;
+    if (softink::on()) {
+      softink::disc(renderer, x, y, 5.5f);
+      if (!here) softink::disc(renderer, x, y, 3.8f, 1);
+    } else {
+      renderer.fillRoundedRect(static_cast<int>(x) - 5, static_cast<int>(y) - 5, 11, 11, 5, Color::Black);
+      if (!here) renderer.fillRoundedRect(static_cast<int>(x) - 3, static_cast<int>(y) - 3, 7, 7, 3, Color::White);
+    }
+  }
+}
+
 void CoverGridHomeUi::drawShelfHeading(UiScreen& screen) {
   const auto& theme = screen.theme();
   auto& target = screen.target();
@@ -333,7 +388,11 @@ void CoverGridHomeUi::drawShelfHeading(UiScreen& screen) {
     // The outer icon ends on the edge of the covers; each has a finger-sized place.
     const auto x = static_cast<int16_t>(right - ICON);
     const auto y = static_cast<int16_t>(row.y + (line - ICON) / 2);
-    renderer.drawIcon(way.icon, x, y, ICON);
+    if (softink::on()) {
+      for (int dot = 0; dot < 9; ++dot) softink::disc(renderer, x + 5.5f + dot % 3 * 10.5f, y + 5.5f + dot / 3 * 10.5f, 4.3f);
+    } else {
+      renderer.drawIcon(way.icon, x, y, ICON);
+    }
     if (selected == way.value)
       target.fill(fui::Rect{x, static_cast<int16_t>(row.y + line + 2), ICON, UNDERLINE}, fui::Paint::solid(fui::Color::Black));
     screen.frame().hit(fui::Rect{static_cast<int16_t>(x - (ICON_SLOT - ICON) / 2), static_cast<int16_t>(row.y - 6), ICON_SLOT,
@@ -398,8 +457,12 @@ void CoverGridHomeUi::drawDeskClock(const fui::Rect rect) {
   const int middle = rect.y + height / 2;
   for (int side = 0; side < 2; ++side) {
     const int x = side == 0 ? rect.x : rect.right() - width;
-    renderer.fillRoundedRect(x, rect.y + SHADOW, width, height, RADIUS, Color::DarkGray);
-    renderer.fillRoundedRect(x, rect.y, width, height, RADIUS, Color::White);
+    if (softink::on()) {
+      softink::shadow(renderer, x, rect.y, width, height, RADIUS, SHADOW);
+    } else {
+      renderer.fillRoundedRect(x, rect.y + SHADOW, width, height, RADIUS, Color::DarkGray);
+      renderer.fillRoundedRect(x, rect.y, width, height, RADIUS, Color::White);
+    }
     renderer.drawRoundedRect(x, rect.y, width, height, 2, RADIUS, true);
     if (known) {
       const int value = side == 0 ? hour : now.tm_min;
@@ -407,6 +470,11 @@ void CoverGridHomeUi::drawDeskClock(const fui::Rect rect) {
       int dx = x + (width - 2 * clockdigits::WIDTH - DIGIT_GAP) / 2;
       const int dy = middle - clockdigits::HEIGHT / 2;
       for (const int digit : digits) {
+        if (softink::on()) {
+          softink::digit(renderer, digit, dx, dy);
+          dx += clockdigits::WIDTH + DIGIT_GAP;
+          continue;
+        }
         const uint8_t* bits = clockdigits::BITS[digit];
         for (int row = 0; row < clockdigits::HEIGHT; ++row, bits += clockdigits::WIDTH / 8) {
           for (int at = 0; at < clockdigits::WIDTH;) {
@@ -424,10 +492,10 @@ void CoverGridHomeUi::drawDeskClock(const fui::Rect rect) {
       }
     }
     // The fold of a flip clock, with its hinges.
-    renderer.fillRect(x + 2, middle - 1, width - 4, 3, false);
-    renderer.fillRect(x + 2, middle, width - 4, 1, true);
-    renderer.fillRect(x - 3, middle - 9, 7, 18, true);
-    renderer.fillRect(x + width - 4, middle - 9, 7, 18, true);
+    softink::fill(renderer, x + 2, middle - 1, width - 4, 3, 1);
+    softink::fill(renderer, x + 2, middle, width - 4, 1, 0);
+    softink::fill(renderer, x - 3, middle - 9, 7, 18, 0);
+    softink::fill(renderer, x + width - 4, middle - 9, 7, 18, 0);
   }
   if (known && twelve) renderer.drawText(SMALL_FONT_ID, rect.x + 14, rect.y + 8, now.tm_hour < 12 ? "AM" : "PM", true);
 }
@@ -475,7 +543,7 @@ void CoverGridHomeUi::drawDeskBook(UiScreen& screen, const fui::Rect rect) {
   target.text(fui::Rect{x, lineY, width, smallLine}, progress >= 0 ? progressText : "Not started", small);
   if (withDay)
     target.text(fui::Rect{x, static_cast<int16_t>(lineY + smallLine), width, smallLine}, doneText.c_str(), small);
-  target.fill(fui::Rect{x, barY, width, 5}, fui::Paint::dither(fui::Color::LightGray));
+  restOfBar(renderer, target, fui::Rect{x, barY, width, 5});
   const auto done = static_cast<int16_t>(width * std::max(0, progress) / 100);
   if (done > 0) target.fill(fui::Rect{x, barY, done, 5}, fui::Paint::solid(fui::Color::Black));
   screen.frame().hit(rect, SELECT, 0, fui::InputTouch | fui::InputLongPress);
@@ -588,8 +656,25 @@ void CoverGridHomeUi::drawDeskSun(UiScreen& screen, const fui::Rect rect) {
     return y + static_cast<int>(std::lround((high - 4) * (0.5 + 0.5 * std::cos(phase * 2 * M_PI))));
   };
   const int here = static_cast<int>(std::clamp((minute - start) / (end - start), 0.0, 1.0) * (inner - 1));
+  if (softink::on()) {
+    const auto curve = [&](const double i) { return y + 1.5 + (high - 4) * (0.5 + 0.5 * std::cos(i / (inner - 1) * 2 * M_PI)); };
+    for (int i = 0; i <= here; ++i) {
+      const double middle = curve(i), steep = curve(i + 0.5) - curve(i - 0.5), slant = std::sqrt(1 + steep * steep);
+      const int reach = static_cast<int>(std::ceil(2 * slant));
+      for (int py = static_cast<int>(middle) - reach; py <= static_cast<int>(middle) + reach; ++py)
+        softink::point(renderer, x + i, py, static_cast<float>(1.9 - std::fabs(py + 0.5 - middle) / slant));
+    }
+    // What is still to come: dots, evenly apart along the way.
+    double gone = 0;
+    for (int i = here + 1; i < inner; ++i) {
+      gone += std::hypot(1.0, curve(i) - curve(i - 1));
+      if (gone < 7) continue;
+      gone -= 7;
+      softink::disc(renderer, x + i + 0.5f, static_cast<float>(curve(i)), 1.5f);
+    }
+  }
   int before = at(0);
-  for (int i = 0; i < inner; ++i) {
+  for (int i = 0; i < inner && !softink::on(); ++i) {
     const int level = at(i);
     if (i <= here || i % 6 < 2) {
       const int top = std::min(level, before);
@@ -615,7 +700,11 @@ void CoverGridHomeUi::drawShelfBar(UiScreen& screen) {
   const int16_t smallLine = target.lineHeight(small.font);
   const auto height = static_cast<int16_t>(titleLine + 2 * smallLine + 26);
   const fui::Rect bar = screen.takeBottom(height, static_cast<int16_t>(RISE + theme.spaceSm));
-  target.fill(fui::Rect{0, bar.y, static_cast<int16_t>(renderer.getScreenWidth()), 2}, fui::Paint::dither(fui::Color::DarkGray));
+  const fui::Rect line{0, bar.y, static_cast<int16_t>(renderer.getScreenWidth()), 2};
+  if (softink::on())
+    restOfBar(renderer, target, line);
+  else
+    target.fill(line, fui::Paint::dither(fui::Color::DarkGray));
 
   const auto coverHeight = static_cast<int16_t>(height + RISE - 6);
   const fui::Rect cover{static_cast<int16_t>(bar.x + COVER_CELL_INSET), static_cast<int16_t>(bar.y - RISE),
@@ -633,7 +722,7 @@ void CoverGridHomeUi::drawShelfBar(UiScreen& screen) {
   if (progress >= 0) {
     target.text(fui::Rect{x, y, width, smallLine}, progressText, small);
     y = static_cast<int16_t>(y + smallLine + 4);
-    target.fill(fui::Rect{x, y, width, 5}, fui::Paint::dither(fui::Color::LightGray));
+    restOfBar(renderer, target, fui::Rect{x, y, width, 5});
     const auto done = static_cast<int16_t>(width * progress / 100);
     if (done > 0) target.fill(fui::Rect{x, y, done, 5}, fui::Paint::solid(fui::Color::Black));
   }
@@ -736,12 +825,12 @@ fui::Rect CoverGridHomeUi::layoutGrid(fui::Rect rect) {
 
 void CoverGridHomeUi::drawGrid(UiScreen& screen) {
   const auto rect = gridBounds;
-  grid.count = books->size() > 1 ? books->size() - 1 : 0;
+  grid.count = std::min<size_t>(books->size(), MAX_BOOKS) - 1;
   grid.columns = GRID_COLUMNS;
   grid.columnLayout = fui::CoverGridColumnLayout::SpaceBetween;
   grid.action = SELECT;
   grid.inputMask = fui::InputTouch | fui::InputLongPress;
-  grid.selectedIndex = selected > 0 && selected < static_cast<int>(books->size()) ? selected - 1 : -1;
+  grid.selectedIndex = selected > 0 && selected <= static_cast<int>(grid.count) ? selected - 1 : -1;
   // Same thick cover ring as the featured card; the dithered Cell background
   // was easy to miss behind a dark cover.
   grid.selectionIndicator = fui::CoverGridSelectionIndicator::CoverFrame;

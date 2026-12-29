@@ -618,6 +618,11 @@ static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode 
     }
     return;
   }
+  if constexpr (rotation == TextRotation::None) {
+    if (renderer.softInk && renderer.softInk->glyph(renderer, fontData, source.index, width, height, cursorX + left,
+                                                    cursorY - top, pixelState))
+      return;
+  }
   const uint8_t* bitmap = renderer.getGlyphBitmap(source, glyph);
   if (bitmap == nullptr) return;
 
@@ -1070,6 +1075,7 @@ void GfxRenderer::drawArc(const int maxRadius, const int cx, const int cy, const
   if (outerRadius <= 0) {
     return;
   }
+  if (softInk && softInk->arc(*this, cx, cy, xDir, yDir, outerRadius, stroke, state)) return;
 
   const int outerRadiusSq = outerRadius * outerRadius;
   const int innerRadiusSq = innerRadius * innerRadius;
@@ -1435,6 +1441,10 @@ void GfxRenderer::fillArc(const int maxRadius, const int cx, const int cy, const
 
   if constexpr (color == Color::Clear) {
     return;
+  }
+
+  if constexpr (color == Color::Black || color == Color::White) {
+    if (softInk && softInk->arc(*this, cx, cy, xDir, yDir, maxRadius, 0, color == Color::Black)) return;
   }
 
   const int radiusSq = maxRadius * maxRadius;

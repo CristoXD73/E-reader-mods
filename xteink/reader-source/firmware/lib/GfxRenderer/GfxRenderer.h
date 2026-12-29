@@ -38,6 +38,14 @@ class GfxRenderer {
   enum class DitherMode { Replace, PreserveInk };
 
   // Logical screen orientation from the perspective of callers
+  // Draws letters and round corners with soft edges in place of the hard ones; false: not this one. See src/components/SoftInk.
+  struct SoftInk {
+    bool (*glyph)(const GfxRenderer&, const EpdFontData*, uint32_t index, int width, int height, int x, int y, bool black);
+    bool (*arc)(const GfxRenderer&, int cx, int cy, int xDir, int yDir, int radius, int stroke, bool black);
+  };
+  void setSoftInk(const SoftInk* hooks) { softInk = hooks; }
+  const SoftInk* softInk = nullptr;
+
   enum Orientation {
     Portrait,                  // 480x800 logical coordinates (current default)
     LandscapeClockwise,        // 800x480 logical coordinates, rotated 180° (swap top/bottom)

@@ -53,6 +53,12 @@ class CoverGridHomeUi final : public UiAppHost {
   bool onDesk() const;
   void startOn(bool onTheDesk) { desk = onTheDesk; }  // before begin()
   bool showDesk(bool desk);  // false when that page was already there
+  // The Bookshelf shows six books at a time; the others are on the pages after it. Sideways: +1 to the next page, -1 back;
+  // the Desk lies before the first one. False: there is nothing that way.
+  bool turn(int way);
+  bool showPageOf(int book);  // false: it was there already
+  int firstShown() const { return onDesk() ? 0 : first; }
+  bool shows(int book) const { return book >= firstShown() && book < firstShown() + MAX_BOOKS; }
   bool takePageChanged();
   // The minute on the Desk's clock is over; says so once a minute.
   bool clockMoved();
@@ -70,6 +76,8 @@ class CoverGridHomeUi final : public UiAppHost {
   void drawDeskSun(UiScreen& screen, freeink::ui::Rect rect);
   void drawShelfHeading(UiScreen& screen);
   void drawShelfBar(UiScreen& screen);
+  void drawPageDots(freeink::ui::Rect body);
+  void loadProgress();
   void drawEmpty(UiScreen& screen);
   void drawCurrent(UiScreen& screen, freeink::ui::Rect rect, int coverRowHeight);
   void drawGrid(UiScreen& screen);
@@ -83,7 +91,7 @@ class CoverGridHomeUi final : public UiAppHost {
   HomeCoverCache coverCache;
   GfxRenderer& renderer;
   const std::vector<RecentBook>* books = nullptr;
-  std::array<std::string, MAX_BOOKS + 1> coverPaths;
+  std::array<std::string, MAX_BOOKS + 1> coverPaths;  // of the page that is shown
   std::array<int8_t, MAX_BOOKS> bookProgress{};  // -1 = not opened yet
   int thumbHeight = 0;
   int barThumbHeight = 0;
@@ -92,6 +100,7 @@ class CoverGridHomeUi final : public UiAppHost {
   bool pageChanged = false;
   int shownMinute = -1;
   int askedMinute = -1;
+  int first = 0;  // the first book of the page of the shelf that is shown
   int selected = 0;
   int pending = -1;
   int held = -1;

@@ -1731,7 +1731,7 @@ static void expectDoorbell() {
 }
 
 void beaconWake() {
-  if (heldStart || computerOnCable()) return;  // on to the nap, which stays
+  if (heldStart || computerOnCable() || gpio.isUsbConnected()) return;  // on to the nap, which stays, with the light
   const bool signal = findbeacon::ready() && signalDueIn == 0;
   if (!signal && !atHome()) return;
   if (signal) signalDueIn = findbeacon::EVERY_S;
@@ -1797,6 +1797,32 @@ static bool cableCarriesLight() {
   return carries = now;
 }
 
+// Only charging can be seen, not the cable itself, and a charger rests when the battery is full. So after charging has
+// stopped near the top, the cable counts as in for as long as the level holds; without it the light pulls the level down
+// by half a percent within minutes.
+static bool fullOnCable() {
+  constexpr uint16_t PERCENT = 256;
+  static uint16_t chargedTo = 0;
+  static uint32_t lookedAt = 0;
+  const bool charging = gpio.isUsbConnected();
+  if (!charging && chargedTo < 98 * PERCENT) return false;
+  if (lookedAt != 0 && millis() - lookedAt < 5000) return !charging;
+  lookedAt = std::max<uint32_t>(1, millis());
+  uint16_t level = 0;
+  if (!batteryFineLevel(level)) {
+    if (!charging) chargedTo = 0;
+    return false;
+  }
+  if (charging) {
+    chargedTo = level;
+    return false;
+  }
+  if (level + PERCENT / 2 >= chargedTo) return true;
+  LOG_INF("LINK", "Full, and the cable is gone");
+  chargedTo = 0;
+  return false;
+}
+
 static void setSleepScreenLight() {
   if (!sleepLightReady) {
     Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, false);
@@ -1807,7 +1833,7 @@ static void setSleepScreenLight() {
   // itself stays, and a full start puts it back. This is asked again and again, so whatever turns the light off or
   // down is put right within a moment.
   constexpr uint8_t FULL = 100;
-  const bool on = (gpio.isUsbConnected() || computerOnCable()) && sleepLightWhenConnected() && cableCarriesLight();
+  const bool on = (gpio.isUsbConnected() || fullOnCable() || computerOnCable()) && sleepLightWhenConnected() && cableCarriesLight();
   if (on && Frontlight.brightness() != FULL) Frontlight.setBrightness(FULL);
   if (on != Frontlight.isOn()) {
     Frontlight.setOn(on);
@@ -1825,7 +1851,7 @@ static void stayOnCable() {
   uint32_t signalAt = millis(), joinAt = millis(), seenAt = millis();
   size_t next = 0;
   while (gpio.isUsbConnected() || millis() - seenAt < 10000) {
-    if (computerOnCable() || gpio.isUsbConnected()) seenAt = millis();
+    if (computerOnCable() || gpio.isUsbConnected() || fullOnCable()) seenAt = millis();
     setSleepScreenLight();
     if (pressed() || wantFullStart) restartNow(true);
     if (wantRestart) restartNow(false);

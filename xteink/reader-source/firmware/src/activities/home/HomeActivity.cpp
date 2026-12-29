@@ -33,6 +33,7 @@
 #include "activities/manga/MangaActivity.h"
 #include "activities/wordle/WordleActivity.h"
 #include "activities/words/WordListActivity.h"
+#include "components/SoftInk.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/BookProgress.h"
@@ -240,6 +241,7 @@ void HomeActivity::showPage() {
     } else {
       renderer.displayWindow(0, 0, wide, high);
     }
+    softink::settle();
     return;
   }
   inGreys = greycovers::show(renderer);
@@ -266,11 +268,13 @@ bool HomeActivity::loadRecentCovers(int coverHeight) {
       break;
     }
     if (coverGridUi) {
+      const bool here = coverGridUi->shows(static_cast<int>(&book - recentBooks.data()));
+      if (!here && &book != &recentBooks.front()) continue;
       const bool hadPath = !book.coverBmpPath.empty();
-      loadGridCover(book, coverGridUi->thumbWidthFor(), thumbHeight, showingLoading, popupRect);
+      if (here) loadGridCover(book, coverGridUi->thumbWidthFor(), thumbHeight, showingLoading, popupRect);
       gridChanged = gridChanged || showingLoading || hadPath != !book.coverBmpPath.empty();
       ++progress;
-      if (showingLoading) GUI.fillPopupProgress(renderer, popupRect, progress * 100 / recentBooks.size());
+      if (showingLoading) GUI.fillPopupProgress(renderer, popupRect, std::min<int>(100, progress * 100 / std::min<size_t>(recentBooks.size(), CoverGridHomeUi::MAX_BOOKS)));
       // The current book once more, small, for the bar at the bottom.
       if (&book == &recentBooks.front() && !book.coverBmpPath.empty() && coverGridUi->barThumbHeightFor() > 0) {
         RecentBook again = book;
@@ -347,7 +351,7 @@ void HomeActivity::onEnter() {
     coverGridUi = makeUniqueNoThrow<CoverGridHomeUi>(renderer);
     if (!coverGridUi) LOG_ERR("HOME", "OOM: cover grid UI; using standard home");
   }
-  loadRecentBooks(coverGridUi ? CoverGridHomeUi::MAX_BOOKS : metrics.homeRecentBooksCount);
+  loadRecentBooks(coverGridUi ? RecentBooksStore::MAX_RECENT_BOOKS : metrics.homeRecentBooksCount);
   hasContinueReading = !recentBooks.empty();
   if (coverGridUi) {
     // The shelf holds what its owner opened or sent to the reader, and nothing else; only an empty one is filled from the card.
@@ -377,6 +381,7 @@ void HomeActivity::onExit() {
 
   if (authorTicket) authorTicket->stop = true;
   greycovers::clear();
+  softink::leave();
   coverGridUi.reset();
 
   // Free the stored cover buffer if any
@@ -475,17 +480,27 @@ void HomeActivity::loop() {
     });
   }
 
+  // The keys and the swipes up and down go from book to book, also to those of the next page.
+  const auto selectionMoved = [this] {
+    onlySmall = true;
+    if (coverGridUi && selectorIndex < static_cast<int>(recentBooks.size())) {
+      RenderLock lock;
+      if (coverGridUi->showPageOf(selectorIndex)) {
+        recentsLoaded = false;
+        onlySmall = false;
+      }
+    }
+    requestUpdate();
+  };
   const auto swipe = mappedInput.wasSwipe();
   if (swipe == MappedInputManager::SwipeDir::Up) {
     selectorIndex = ButtonNavigator::nextIndex(selectorIndex, menuCount);
-    onlySmall = true;
-    requestUpdate();
+    selectionMoved();
     return;
   }
   if (swipe == MappedInputManager::SwipeDir::Down) {
     selectorIndex = ButtonNavigator::previousIndex(selectorIndex, menuCount);
-    onlySmall = true;
-    requestUpdate();
+    selectionMoved();
     return;
   }
 
@@ -502,10 +517,17 @@ void HomeActivity::loop() {
   if (coverGridUi) {
     const int touched = coverGridUi->selectedAction(mappedInput);
     if (const int held = coverGridUi->takeHeld(); held >= 0) return askAboutCover(held);
-    // Back on the Bookshelf goes to the Desk.
-    if (mappedInput.wasHomeGesture() || mappedInput.wasReleased(MappedInputManager::Button::Back)) coverGridUi->showDesk(true);
+    // Sideways: the Desk, the Bookshelf, more books. A swipe back from the edge is also the Back gesture, but goes one page only.
+    if (swipe == MappedInputManager::SwipeDir::Left || swipe == MappedInputManager::SwipeDir::Right) {
+      RenderLock lock;
+      coverGridUi->turn(swipe == MappedInputManager::SwipeDir::Left ? 1 : -1);
+    } else if (mappedInput.wasHomeGesture() || mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      // Back on the Bookshelf goes to the Desk.
+      RenderLock lock;
+      coverGridUi->showDesk(true);
+    }
     if (coverGridUi->takePageChanged()) {
-      selectorIndex = 0;
+      selectorIndex = coverGridUi->firstShown();
       recentsLoaded = false;
       onlySmall = false;
       requestUpdate();
@@ -557,7 +579,7 @@ void HomeActivity::loop() {
     // (selectorIndex is flat: books first, then the tab items). A press while
     // selection sits in the other band jumps into this band first.
     const int bookCount = static_cast<int>(recentBooks.size());
-    const auto cycleBand = [this](const int base, const int count, const int dir) {
+    const auto cycleBand = [this, &selectionMoved](const int base, const int count, const int dir) {
       if (count <= 0) return;
       int idx = selectorIndex - base;
       if (idx < 0 || idx >= count) {
@@ -566,8 +588,7 @@ void HomeActivity::loop() {
         idx = (idx + count + dir) % count;
       }
       selectorIndex = base + idx;
-      onlySmall = true;
-      requestUpdate();
+      selectionMoved();
     };
     buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up},
                                          [&cycleBand, bookCount] { cycleBand(0, bookCount, -1); });
@@ -650,6 +671,7 @@ void HomeActivity::render(RenderLock&&) {
   if (coverGridUi) {
     const auto drawGrid = [&] {
       renderer.clearScreen();
+      const softink::Scope soft(renderer);
       coverGridUi->setSelection(selectorIndex);
       UITheme::getInstance().drawCoverGridHome(*coverGridUi);
       // Front Left/Right walk the tabs, so their hints read Left/Right; the

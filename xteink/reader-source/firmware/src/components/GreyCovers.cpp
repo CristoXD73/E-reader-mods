@@ -6,25 +6,13 @@
 
 #include <vector>
 
+#include "SoftInk.h"
+
 namespace freeink {
 extern bool quickImage;
 }
 
 namespace greycovers {
-namespace {
-
-// The points of the frame lie in one long row; a step on the screen, to the right or down, is always the same step there.
-struct Way {
-  int start = 0, right = 0, down = 0;
-};
-
-struct Spot {
-  Cover cover;
-  int x = 0, y = 0;
-  Way way;
-  int holeLeft = 0, holeTop = 0, holeRight = 0, holeBottom = 0;  // in the cover
-};
-std::vector<Spot> spots;  // only touched while the screen is locked
 
 Way wayFor(const GfxRenderer& renderer, const int x, const int y) {
   const int wide = renderer.getDisplayWidthBytes() * 8, high = display.getDisplayHeight();
@@ -46,6 +34,16 @@ Way wayFor(const GfxRenderer& renderer, const int x, const int y) {
   way.start += x * way.right + y * way.down;
   return way;
 }
+
+namespace {
+
+struct Spot {
+  Cover cover;
+  int x = 0, y = 0;
+  Way way;
+  int holeLeft = 0, holeTop = 0, holeRight = 0, holeBottom = 0;  // in the cover
+};
+std::vector<Spot> spots;  // only touched while the screen is locked
 
 // Which greys are white, one bit a grey: for each of four neighbouring points.
 using Look = uint8_t[4];
@@ -113,7 +111,7 @@ void spare(const int x, const int y, const int width, const int height) {
 }
 
 bool show(GfxRenderer& renderer) {
-  if (spots.empty()) return false;
+  if (spots.empty() && !softink::any()) return false;
   // In dark mode the page is drawn black on white and turned over on its way out, which greys do not survive: here the
   // page is turned over first, and the covers go into it as they are.
   const bool dark = display.isInverted();
@@ -127,25 +125,32 @@ bool show(GfxRenderer& renderer) {
   uint8_t* frame = renderer.getFrameBuffer();
   if (dark) turnOver(frame);
   drawAll(frame, LOW_BIT);
+  softink::draw(frame, 0b1010);
   renderer.copyGrayscaleLsbBuffers();
   drawAll(frame, HIGH_BIT);
+  softink::draw(frame, 0b1100);
   renderer.copyGrayscaleMsbBuffers();
   const unsigned long sentAt = millis();
   freeink::quickImage = true;
   renderer.displayGrayBuffer();
   freeink::quickImage = false;
   drawAll(frame, BASE);
+  softink::draw(frame, 0b1000);
   renderer.cleanupGrayscaleWithFrameBuffer();
   if (dark) {
     turnOver(frame);
     display.adoptInverted(true);
   }
+  softink::shown();
   LOG_INF("COVER", "%u covers in greys: ready in %lu ms, panel %lu ms", static_cast<unsigned>(spots.size()), sentAt - from,
           millis() - sentAt);
   return true;
 }
 
-void keep(const GfxRenderer& renderer) { drawAll(renderer.getFrameBuffer(), BASE, display.isInverted()); }
+void keep(const GfxRenderer& renderer) {
+  drawAll(renderer.getFrameBuffer(), BASE, display.isInverted());
+  softink::draw(renderer.getFrameBuffer(), 0b1000, display.isInverted());
+}
 
 void intoCopy(const uint8_t* frame, uint8_t* copy) {
   const bool dark = display.isInverted();
@@ -155,6 +160,7 @@ void intoCopy(const uint8_t* frame, uint8_t* copy) {
     each(spot, [&](const int at, const int grey, int) { different += (frame[at >> 3] >> (7 - (at & 7)) & 1) != ((grey == 3) != dark); });
     if (different == 0) draw(spot, copy, DOTS, dark);
   }
+  softink::intoCopy(frame, copy, dark);
 }
 
 }  // namespace greycovers
