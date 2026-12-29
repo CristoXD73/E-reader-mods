@@ -2,7 +2,7 @@
 
 The newest version is on top.
 
-## 2.1.0-ours6, build 1229.1758 (not installed yet)
+## 2.1.0-ours6, build 1229.1758
 
 - The Desk and the Bookshelf have soft edges: letters, clock digits, corners and icons use the screen's real greys, also in dark mode.
 - Swipe left: from the Desk to the Bookshelf, then to the next six books. Swipe right goes back. Dots show the page.
