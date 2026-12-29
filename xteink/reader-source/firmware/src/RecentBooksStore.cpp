@@ -1,6 +1,11 @@
 #include "RecentBooksStore.h"
 
+#include <Epub.h>
+#include <FsHelpers.h>
+
 #include <HalStorage.h>
+#include <LibraryBuilder.h>
+#include <LibraryText.h>
 #include <Logging.h>
 
 #include <algorithm>
@@ -26,9 +31,11 @@ bool RecentBooksStore::fromJson(JsonVariantConst doc) {
     if (getCount() >= MAX_RECENT_BOOKS) break;
     RecentBook book;
     book.path = obj["path"] | "";
+    if (!library::isLibraryBookFile(book.path)) continue;  // a file of an app that was opened once
     book.title = obj["title"] | "";
     book.author = obj["author"] | "";
     book.coverBmpPath = obj["coverBmpPath"] | "";
+    library::tidyTitle(book.title, book.author);
     recentBooks.push_back(book);
   }
 
@@ -36,8 +43,11 @@ bool RecentBooksStore::fromJson(JsonVariantConst doc) {
   return true;
 }
 
-void RecentBooksStore::addBook(const std::string& path, const std::string& title, const std::string& author,
+void RecentBooksStore::addBook(const std::string& path, const std::string& ownTitle, const std::string& ownAuthor,
                                const std::string& coverBmpPath) {
+  if (!library::isLibraryBookFile(path)) return;  // it opens like a book, but it is none (docs/book-places.md)
+  std::string title = ownTitle, author = ownAuthor;
+  library::tidyTitle(title, author);
   // Drop stale entries first so a new add can't evict a valid book in their stead.
   pruneMissing();
 
@@ -62,6 +72,21 @@ void RecentBooksStore::addBook(const std::string& path, const std::string& title
   saveToFile();
 }
 
+void RecentBooksStore::addArrived(const std::string& path) {
+  if (!library::isLibraryBookFile(path) || !Storage.exists(path.c_str())) return;
+  if (std::any_of(recentBooks.begin(), recentBooks.end(), [&](const RecentBook& book) { return book.path == path; })) return;
+  std::string name = path.substr(path.rfind('/') + 1);
+  name.resize(std::min(name.size(), name.rfind('.')));
+  std::string title, author;
+  if (FsHelpers::hasEpubExtension(path)) Epub(path, "/.crosspoint").loadMetadata(title, author);
+  if (title.empty()) title = name;
+  library::tidyTitle(title, author);
+  recentBooks.insert(recentBooks.begin() + (recentBooks.empty() ? 0 : 1), {path, title, author, ""});
+  if (recentBooks.size() > MAX_RECENT_BOOKS) recentBooks.resize(MAX_RECENT_BOOKS);
+  ++arrived;
+  saveToFile();
+}
+
 void RecentBooksStore::updateBook(const std::string& path, const std::string& title, const std::string& author,
                                   const std::string& coverBmpPath) {
   auto it =
@@ -70,6 +95,7 @@ void RecentBooksStore::updateBook(const std::string& path, const std::string& ti
     RecentBook& book = *it;
     book.title = title;
     book.author = author;
+    library::tidyTitle(book.title, book.author);
     book.coverBmpPath = coverBmpPath;
     saveToFile();
   }
@@ -90,6 +116,9 @@ bool RecentBooksStore::removeByPath(const std::string& path) {
 
 void RecentBooksStore::updatePath(const std::string& oldPath, const std::string& newPath,
                                   const std::string& oldCachePath, const std::string& newCachePath) {
+  // The cover that was chosen for it goes along.
+  if (const std::string chosen = Epub::chosenCoverPath(oldPath); Storage.exists(chosen.c_str()))
+    Storage.replaceFile(chosen.c_str(), Epub::chosenCoverPath(newPath).c_str());
   auto it = std::find_if(recentBooks.begin(), recentBooks.end(),
                          [&](const RecentBook& book) { return book.path == oldPath; });
   if (it == recentBooks.end()) {

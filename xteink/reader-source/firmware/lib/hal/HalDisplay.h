@@ -88,6 +88,7 @@ class HalDisplay {
   // applied by the display driver while sending it to the panel.
   void setInverted(bool inverted);
   bool isInverted() const;
+  void adoptInverted(bool inverted) { einkDisplay.adoptInverted(inverted); }  // see FreeInkDisplay::adoptInverted()
 
   // Power management
   void deepSleep();

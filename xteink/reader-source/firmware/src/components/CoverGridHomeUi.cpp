@@ -59,7 +59,6 @@ void CoverGridHomeUi::begin(const std::vector<RecentBook>& recent, const SlotTab
   books = &recent;
   slotTab = slot;
   hasContinueReading = continuing;
-  if (!recent.empty()) coverCache.begin();
   resetUi();
   app.on(SELECT, &CoverGridHomeUi::onAction, this);
   app.setScreen(&CoverGridHomeUi::screenFn, this);
@@ -79,14 +78,14 @@ void CoverGridHomeUi::refreshCoverPaths() {
   // unchanged covers stay cached across redraws and across visits to Home.
   for (size_t i = 0; i < books->size() && i < MAX_BOOKS; ++i) refreshCoverPath(i);
   coverPaths[BAR_COVER] = barThumbHeight > 0 && !books->empty()
-                              ? UITheme::getCoverThumbPath(books->front().coverBmpPath, barThumbHeight)
+                              ? HomeCoverCache::pathFor(books->front().coverBmpPath, barThumbWidthFor(), barThumbHeight)
                               : std::string();
 }
 
 void CoverGridHomeUi::refreshCoverPath(size_t index) {
   if (index >= books->size() || index >= coverPaths.size()) return;
   coverPaths[index] =
-      thumbHeight > 0 ? UITheme::getCoverThumbPath((*books)[index].coverBmpPath, thumbHeight) : std::string();
+      thumbHeight > 0 ? HomeCoverCache::pathFor((*books)[index].coverBmpPath, thumbWidthFor(), thumbHeight) : std::string();
 }
 
 int CoverGridHomeUi::thumbHeightFor() const { return thumbHeight > 0 ? thumbHeight : THUMB_HEIGHT; }
@@ -94,11 +93,8 @@ int CoverGridHomeUi::thumbHeightFor() const { return thumbHeight > 0 ? thumbHeig
 bool CoverGridHomeUi::takeThumbHeightChanged() { return std::exchange(thumbHeightChanged, false); }
 
 void CoverGridHomeUi::noteThumbHeight(int slotHeight) {
-  // One shared height for every slot (hero and grid covers are the same
-  // size). The +8 surplus gives the paint clip a little bleed so the art's
-  // rightward nudge never exposes the left edge; covers narrower than the
-  // 2:3 slot may show a thin sliver at the sides rather than being cropped.
-  const int height = std::max(1, slotHeight + 8);
+  // One shared height for every slot (hero and grid covers are the same size).
+  const int height = std::max(1, slotHeight);
   if (thumbHeight != height) {
     thumbHeight = height;
     rememberedThumbHeight = height;
@@ -108,7 +104,7 @@ void CoverGridHomeUi::noteThumbHeight(int slotHeight) {
 }
 
 void CoverGridHomeUi::noteBarThumbHeight(int slotHeight) {
-  const int height = std::max(1, slotHeight + 8);
+  const int height = std::max(1, slotHeight);
   if (barThumbHeight == height) return;
   barThumbHeight = rememberedBarThumbHeight[onDesk()] = height;
   thumbHeightChanged = true;
@@ -118,7 +114,9 @@ void CoverGridHomeUi::noteBarThumbHeight(int slotHeight) {
 void CoverGridHomeUi::onAction(const fui::ActionEvent& event, void* user) {
   auto& self = *static_cast<CoverGridHomeUi*>(user);
   self.app.clearTapFlash();
-  if (event.value == GO_DESK || event.value == GO_SHELF)
+  if (event.longPress)
+    self.held = event.value < static_cast<int>(self.books->size()) ? event.value : -1;
+  else if (event.value == GO_DESK || event.value == GO_SHELF)
     self.showDesk(event.value == GO_DESK);
   else
     self.pending = event.value;
@@ -148,15 +146,15 @@ bool CoverGridHomeUi::clockMoved() {
 }
 
 int CoverGridHomeUi::selectedAction(const MappedInputManager& input) {
-  pending = -1;
-  const auto touch = routeTouch(input);
+  pending = held = -1;
+  const auto touch = routeTouch(input, /*withLongPress=*/true);
   return touch.snap.touchReleased ? pending : -1;
 }
 
 void CoverGridHomeUi::screenFn(UiScreen& screen, void* user) { static_cast<CoverGridHomeUi*>(user)->draw(screen); }
 
 void CoverGridHomeUi::draw(UiScreen& screen) {
-  coverCache.prepare();
+  greycovers::clear();
   const auto& theme = screen.theme();
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true);
   // Sides clear the rounded corners like the header, so the grid lines up under it.
@@ -267,7 +265,7 @@ void CoverGridHomeUi::drawShelf(UiScreen& screen) {
   grid.count = std::min<size_t>(books->size(), MAX_BOOKS);
   grid.columnLayout = fui::CoverGridColumnLayout::SpaceBetween;
   grid.action = SELECT;
-  grid.inputMask = fui::InputTouch;
+  grid.inputMask = fui::InputTouch | fui::InputLongPress;
   // The first book is where the keys start; a ring around it all the time would only be in the way.
   grid.selectedIndex = selected > 0 && selected < grid.count ? selected : -1;
   grid.selectionIndicator = fui::CoverGridSelectionIndicator::CoverFrame;
@@ -298,6 +296,7 @@ void CoverGridHomeUi::drawShelf(UiScreen& screen) {
       const int16_t height = target.lineHeight(style.font);
       const auto width = static_cast<int16_t>(size.width + 12);
       const fui::Rect badge{static_cast<int16_t>(cover.right() - width), cover.y, width, height};
+      greycovers::spare(badge.x, badge.y, badge.width, badge.height);
       target.fill(badge, fui::Paint::solid(fui::Color::Black));
       target.text(badge, text, style);
     }
@@ -368,11 +367,13 @@ void CoverGridHomeUi::drawDesk(UiScreen& screen) {
   const auto bookHeight = static_cast<int16_t>(body.height * 29 / 100);
   fui::Rect row{body.x, body.y, body.width, clockHeight};
   drawDeskClock(row);
+  deskClockBottom = row.bottom() + GAP / 2;
   row.y = static_cast<int16_t>(row.bottom() + GAP);
   row.height = bookHeight;
   drawDeskBook(screen, row);
   row.y = static_cast<int16_t>(row.bottom() + GAP);
   row.height = static_cast<int16_t>(body.bottom() - row.y);
+  deskWeekTop = row.y - GAP / 2;
   row.width = static_cast<int16_t>((body.width - GAP) / 2);
   drawDeskWeek(screen, row);
   row.x = static_cast<int16_t>(body.right() - row.width);
@@ -470,7 +471,7 @@ void CoverGridHomeUi::drawDeskBook(UiScreen& screen, const fui::Rect rect) {
   target.fill(fui::Rect{x, barY, width, 5}, fui::Paint::dither(fui::Color::LightGray));
   const auto done = static_cast<int16_t>(width * std::max(0, progress) / 100);
   if (done > 0) target.fill(fui::Rect{x, barY, done, 5}, fui::Paint::solid(fui::Color::Black));
-  screen.frame().hit(rect, SELECT, 0, fui::InputTouch);
+  screen.frame().hit(rect, SELECT, 0, fui::InputTouch | fui::InputLongPress);
 }
 
 void CoverGridHomeUi::drawDeskWeek(UiScreen& screen, const fui::Rect rect) {
@@ -631,7 +632,7 @@ void CoverGridHomeUi::drawShelfBar(UiScreen& screen) {
   }
   screen.frame().hit(fui::Rect{0, static_cast<int16_t>(bar.y - RISE), static_cast<int16_t>(renderer.getScreenWidth()),
                                static_cast<int16_t>(renderer.getScreenHeight() - bar.y + RISE)},
-                     SELECT, 0, fui::InputTouch);
+                     SELECT, 0, fui::InputTouch | fui::InputLongPress);
 }
 
 void CoverGridHomeUi::drawEmpty(UiScreen& screen) {
@@ -732,7 +733,7 @@ void CoverGridHomeUi::drawGrid(UiScreen& screen) {
   grid.columns = GRID_COLUMNS;
   grid.columnLayout = fui::CoverGridColumnLayout::SpaceBetween;
   grid.action = SELECT;
-  grid.inputMask = fui::InputTouch;
+  grid.inputMask = fui::InputTouch | fui::InputLongPress;
   grid.selectedIndex = selected > 0 && selected < static_cast<int>(books->size()) ? selected - 1 : -1;
   // Same thick cover ring as the featured card; the dithered Cell background
   // was easy to miss behind a dark cover.
@@ -792,8 +793,6 @@ bool CoverGridHomeUi::paintFramedCover(fui::DrawTarget& target, fui::Rect rect, 
   const auto ink = fui::Paint::solid(fui::Color::Black);
   target.fill(fui::Rect{rect.right(), static_cast<int16_t>(rect.y + SHADOW_OFFSET), SHADOW_OFFSET, rect.height}, ink);
   target.fill(fui::Rect{static_cast<int16_t>(rect.x + SHADOW_OFFSET), rect.bottom(), rect.width, SHADOW_OFFSET}, ink);
-  // The false spine draws inside the cover paint (HomeCoverCache), glued to
-  // the art's left edge, so it stays aligned whatever each cover's margin is.
   const bool drawn = index < coverPaths.size() && coverCache.paint(rect, index, coverPaths[index]);
   return drawn;
 }

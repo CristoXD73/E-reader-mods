@@ -17,6 +17,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "util/OpdsFilename.h"
+#include "util/BookPlaces.h"
 
 namespace fui = freeink::ui;
 
@@ -164,6 +165,7 @@ void OpdsServerListActivity::handleSelection() {
         strncpy(SETTINGS.opdsDownloadFolder, norm.c_str(), sizeof(SETTINGS.opdsDownloadFolder) - 1);
         SETTINGS.opdsDownloadFolder[sizeof(SETTINGS.opdsDownloadFolder) - 1] = '\0';
         SETTINGS.saveToFile();
+        bookplaces::apply();
         requestUpdate();
       }
     };

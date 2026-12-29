@@ -24,6 +24,7 @@
 #include <cstring>
 #include <iterator>
 
+#include "RecentBooksStore.h"
 #include "BookKey.h"
 #include "CrossPointSettings.h"
 #include "LcpPassphraseStore.h"
@@ -575,6 +576,7 @@ bool OpdsBookBrowserActivity::verifyAndRegisterEpub(const std::string& filename)
   if (keptAsComic(filename)) return true;
   clearBookCache(filename);
   library::markLibraryIndexDirty();
+  RECENT_BOOKS.addArrived(filename);
   return true;
 }
 

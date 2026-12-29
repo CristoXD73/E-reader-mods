@@ -1,48 +1,38 @@
 #pragma once
 
-#include <Bitmap.h>
 #include <FreeInkUICore.h>
-#include <HalMemory.h>
-#include <HalStorage.h>
 
 #include <array>
 #include <string>
 
-class GfxRenderer;
+#include "GreyCovers.h"
 
-// Thumbnail decoding and PSRAM region snapshots for the cover grid home.
-// The snapshots are kept in static storage, so they survive leaving Home and
-// coming back; each slot remembers the file it was drawn from and is redrawn
-// only when that file, its size, the slot rectangle, the orientation or night
-// mode changed.
+class GfxRenderer;
+struct RecentBook;
+
+// The covers of the home page, in greys. Each is made once from the picture in the book, or from the one that was chosen
+// for it, in exactly the size it is shown in, and kept on the card next to the book's other files. The ones on the
+// screen also stay in memory, so coming back to the page reads nothing.
 class HomeCoverCache {
  public:
   static constexpr size_t MAX_COVERS = 7;
   explicit HomeCoverCache(GfxRenderer& renderer) : renderer(renderer) {}
-  void begin();
-  void prepare();
-  void invalidate();
-  void invalidate(size_t index);
+  static void forget();  // a cover was changed
   bool paint(freeink::ui::Rect rect, size_t index, const std::string& path);
 
- private:
-  struct CachedCover {
-    freeink::ui::Rect rect{};
-    size_t offset = 0;
-    size_t bytes = 0;
-    bool valid = false;
-    bool drawn = false;     // false when the slot showed the placeholder
-    uint64_t fileSize = 0;  // size of the thumbnail file when it was drawn
-    std::string path;
-  };
-  static HalMemory::PsramBuffer coverCache;
-  static std::array<CachedCover, MAX_COVERS> cachedCovers;
-  static size_t coverCacheCapacity;
-  static size_t coverCacheUsed;
-  static int coverCacheOrientation;
-  static bool coverCacheInverted;
+  // Where the cover of this size is kept; thumbPath is any file name in the book's own folder.
+  static std::string pathFor(const std::string& thumbPath, int width, int height);
+  static greycovers::Cover read(const std::string& path, int width, int height);  // empty: it was not made yet
+  // Makes that file. False: the book has no cover that can be shown.
+  static bool make(const RecentBook& book, const std::string& path, int width, int height);
+  // The same, only into memory. chosen: the one that was chosen for the book counts too.
+  static greycovers::Cover press(const RecentBook& book, int width, int height, bool chosen);
 
-  HalFile coverFile;
-  Bitmap coverBitmap{coverFile};
+ private:
+  struct Kept {
+    std::string path;
+    greycovers::Cover cover;
+  };
+  static std::array<Kept, MAX_COVERS> kept;
   GfxRenderer& renderer;
 };

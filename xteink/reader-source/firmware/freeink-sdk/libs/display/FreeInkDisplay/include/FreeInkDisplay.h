@@ -115,6 +115,9 @@ class FreeInkDisplay {
   // so single-buffer differential panels cannot compare opposite polarities.
   void setInverted(bool inverted);
   bool toggleInverted();
+  // The same switch when the panel already shows what the new polarity stands for: no clearing refresh follows. For a
+  // caller that hands over some frames in the panel's own polarity.
+  void adoptInverted(bool inverted);
   bool isInverted() const { return _inverted; }
 #ifndef EINK_DISPLAY_SINGLE_BUFFER_MODE
   void swapBuffers();

@@ -18,6 +18,7 @@ class RecentBooksStore : public PersistableStore<RecentBooksStore> {
 
  private:
   std::vector<RecentBook> recentBooks;
+  uint32_t arrived = 0;
 
   RecentBooksStore() = default;
   ~RecentBooksStore() = default;
@@ -32,6 +33,12 @@ class RecentBooksStore : public PersistableStore<RecentBooksStore> {
   // Add a book to the recent list (moves to front if already exists)
   void addBook(const std::string& path, const std::string& title, const std::string& author,
                const std::string& coverBmpPath);
+
+  // A book that was just sent to the reader: it goes on the shelf right behind the one that is being read. Nothing
+  // happens when it is there already or is no book.
+  void addArrived(const std::string& path);
+  // Goes up with every such book, so an open shelf knows that it has to look again.
+  uint32_t arrivals() const { return arrived; }
 
   void updateBook(const std::string& path, const std::string& title, const std::string& author,
                   const std::string& coverBmpPath);

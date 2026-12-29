@@ -134,6 +134,8 @@ The Library indexes up to 4,096 supported books on the SD card and shows their t
 - **Title** groups books by the first letter of the title. Up sorts A-Z and down sorts Z-A. Titles beginning with numbers or punctuation appear under `#`; letters from non-English scripts, including Hebrew, have their own groups.
 - **Author** groups books by author. Up sorts A-Z and down sorts Z-A.
 
+Only books are listed: files in `Books`, `Downloads`, `Libby` and your download folder, and EPUB or XTC files that lie directly on the card. Files that apps keep in other folders never appear. See [What counts as a book](docs/book-places.md).
+
 `My Clippings.txt` and `crash_report.txt` are not listed in the Library. They remain available in the file browser.
 
 On a button-only device:

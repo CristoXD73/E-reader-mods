@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <functional>
 #include <vector>
 
@@ -6,6 +7,7 @@
 #include "RecentBooksStore.h"
 #include "activities/Activity.h"
 #include "components/CoverGridHomeUi.h"
+#include "components/OptionPopup.h"
 #include "util/ButtonNavigator.h"
 
 struct Rect;
@@ -45,6 +47,7 @@ class HomeActivity final : public Activity {
   const HomeMenuItem initialMenuItem;
   const bool cleanInitialRefresh;
   const bool startOnShelf;
+  uint32_t arrivals = 0;  // RecentBooksStore::arrivals() when the shelf was filled
 
   // Convert HomeMenuItem to menu index (used in onEnter)
   static int menuItemToIndex(HomeMenuItem item, HomeMenuItem slot) {
@@ -90,7 +93,14 @@ class HomeActivity final : public Activity {
   bool loadRecentCovers(int coverHeight);
   void fillCoverGridFromLibrary();
   void resolveGridCoverPaths();
-  void loadGridCover(RecentBook& book, int height, bool& showingLoading, Rect& popupRect);
+  void loadGridCover(RecentBook& book, int width, int height, bool& showingLoading, Rect& popupRect);
+  void askAboutCover(int index);
+  void coverChanged(const RecentBook& book);
+  void showPage();  // the cover grid page is in the frame: puts it on the panel
+
+  OptionPopup popup;  // "Change cover?"
+  std::atomic<bool> onlySmall{false};  // nothing but the clock or the ring around a cover moved
+  bool inGreys = false;                // what the panel shows
 
  public:
   explicit HomeActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,

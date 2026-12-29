@@ -943,6 +943,20 @@ bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
     return true;
   }
 
+  if (const std::string chosen = chosenCoverPath(filepath); Storage.exists(chosen.c_str())) {
+    const std::string path = getCoverBmpPath(cropped, originalThresholds);
+    setupCacheDir();
+    HalFile jpg, bmp;
+    if (Storage.openFileForRead("EBP", chosen, jpg) && Storage.openFileForWrite("EBP", path, bmp)) {
+      const bool success = JpegToBmpConverter::jpegFileToBmpStream(jpg, bmp, cropped, originalThresholds);
+      jpg.close();
+      bmp.close();
+      if (success) return true;
+      Storage.remove(path.c_str());
+    }
+    LOG_ERR("EBP", "The chosen cover does not work, taking the book's own");
+  }
+
   if (!bookMetadataCache || !bookMetadataCache->isLoaded()) {
     LOG_ERR("EBP", "Cannot generate cover BMP, cache not loaded");
     return false;
@@ -1045,6 +1059,43 @@ bool Epub::generateThumbBmp(int height) const {
   return generateThumbBmpForCover(height, bookMetadataCache->coreMetadata.coverItemHref);
 }
 
+std::string Epub::chosenCoverPath(const std::string& filepath) {
+  return "/.crosspoint/covers/" + std::to_string(std::hash<std::string>{}(filepath)) + ".jpg";
+}
+
+void Epub::forgetCovers(const std::string& cachePath) {
+  std::vector<std::string> old;
+  {
+    HalFile dir = Storage.open(cachePath.c_str());
+    if (!dir || !dir.isDirectory()) return;
+    char name[96];
+    for (HalFile file = dir.openNextFile(); file; file = dir.openNextFile()) {
+      file.getName(name, sizeof(name));
+      const std::string n = name;
+      if (n.size() > 4 && n.compare(n.size() - 4, 4, ".own") == 0) continue;  // the book's own cover stays what it is
+      if (n.rfind("shelf_", 0) == 0 || n.rfind("thumb_", 0) == 0 || (n.rfind("cover", 0) == 0 && FsHelpers::hasBmpExtension(n)))
+        old.push_back(cachePath + "/" + n);
+    }
+  }
+  for (const auto& path : old) Storage.remove(path.c_str());
+}
+
+bool Epub::extractCover(const std::string& destPath) {
+  if (Txt::isTxtOrMd(filepath)) {
+    const std::string companion = Txt::findCompanionCoverImage(filepath);
+    HalFile from, to;
+    if (companion.empty() || !Storage.openFileForRead("EBP", companion, from) || !Storage.openFileForWrite("EBP", destPath, to))
+      return false;
+    uint8_t buffer[512];
+    for (int got; (got = from.read(buffer, sizeof(buffer))) > 0;)
+      if (to.write(buffer, static_cast<size_t>(got)) != static_cast<size_t>(got)) return false;
+    return true;
+  }
+  std::string href;
+  bool none = false;
+  return findCover(href, none) && extractItemToFile(href, destPath);
+}
+
 bool Epub::generateThumbBmpFromSource(int height) {
   if (Storage.exists(getThumbBmpPath(height).c_str())) return true;
   if (Txt::isTxtOrMd(filepath)) {
@@ -1053,6 +1104,18 @@ bool Epub::generateThumbBmpFromSource(int height) {
     setupCacheDir();
     return generateThumbBmpForCover(height, companionCover);
   }
+  std::string href;
+  bool none = false;
+  const bool found = findCover(href, none);
+  // A guide path can exist even if its image could not be resolved.
+  if (none) {
+    auto marker = Storage.open(getThumbBmpPath(height).c_str(), O_WRONLY | O_CREAT);
+    if (!marker) LOG_ERR("EBP", "Could not cache missing thumbnail");
+  }
+  return found && generateThumbBmpForCover(height, href);
+}
+
+bool Epub::findCover(std::string& href, bool& none) {
   // Parser input and metadata outlive parsing but exceed the small task stack budget.
   auto metadata = makeUniqueNoThrow<BookMetadataCache::BookMetadata>();
   auto zip = makeUniqueNoThrow<ZipFile>(filepath);
@@ -1073,13 +1136,9 @@ bool Epub::generateThumbBmpFromSource(int height) {
   // The cover of a protected book is encrypted like everything else.
   if (!decryptor && !openProtection()) return false;
   setupCacheDir();
-  // A guide path can exist even if its image could not be resolved.
-  if (noCoverPathFound) {
-    auto marker = Storage.open(getThumbBmpPath(height).c_str(), O_WRONLY | O_CREAT);
-    if (!marker) LOG_ERR("EBP", "Could not cache missing thumbnail");
-    return false;
-  }
-  return generateThumbBmpForCover(height, metadata->coverItemHref);
+  none = noCoverPathFound;
+  href = metadata->coverItemHref;
+  return !none && !href.empty();
 }
 
 bool Epub::generateThumbBmpForCover(int height, const std::string& coverImageHref) const {

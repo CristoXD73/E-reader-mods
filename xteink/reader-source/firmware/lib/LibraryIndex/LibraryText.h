@@ -114,4 +114,8 @@ bool matchesQuery(std::string_view haystack, std::string_view needle);
 // hiding: a single word name simply keys on itself.
 std::string surnameKey(std::string_view displayAuthor);
 
+// Books from the internet often carry the file name as their title: "Title{Last, First", "Title (Author) (Z-Library)",
+// "Title -- Author -- Publisher -- Anna's Archive". Leaves the title alone, and gives the author when there was none.
+void tidyTitle(std::string& title, std::string& author);
+
 }  // namespace library

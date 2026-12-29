@@ -51,6 +51,8 @@ class Epub {
                        bool metadataOnly = false, ZipFile* sharedZip = nullptr, bool normalizeLookup = false,
                        bool* noCoverPathFound = nullptr);
   bool generateThumbBmpForCover(int height, const std::string& coverImageHref) const;
+  // Reads only what is needed to know the cover. none: the book names no cover.
+  bool findCover(std::string& href, bool& none);
   bool openProtection();
   bool parseTocNcxFile(ZipFile* sharedZip) const;
   bool parseTocNavFile(ZipFile* sharedZip) const;
@@ -87,6 +89,12 @@ class Epub {
   bool generateThumbBmp(int height) const;
   // Locate the cover without building spine, TOC, or reading caches.
   bool generateThumbBmpFromSource(int height);
+  // The picture file of the cover, as it is in the book (or beside it).
+  bool extractCover(const std::string& destPath);
+  // A JPEG that was chosen instead of the book's own cover. It belongs to the place of the book and outlives its cache.
+  static std::string chosenCoverPath(const std::string& filepath);
+  // The cover was changed: everything that was made from the old one goes.
+  static void forgetCovers(const std::string& cachePath);
   uint8_t* readItemContentsToBytes(const std::string& itemHref, size_t* size = nullptr,
                                    bool trailingNullByte = false) const;
   bool readItemContentsToStream(const std::string& itemHref, Print& out, size_t chunkSize,

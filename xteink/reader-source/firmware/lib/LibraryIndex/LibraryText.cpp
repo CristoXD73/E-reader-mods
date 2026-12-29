@@ -398,4 +398,43 @@ std::string surnameKey(const std::string_view displayAuthor) {
   return key;
 }
 
+void tidyTitle(std::string& title, std::string& author) {
+  const auto trim = [](std::string s) {
+    const size_t from = s.find_first_not_of(" _-,."), to = s.find_last_not_of(" _-,");
+    return from == std::string::npos ? std::string() : s.substr(from, to - from + 1);
+  };
+  std::string name = title, by;
+  bool fromSite = false;
+  for (const char* site : {"(Z-Library)", "(z-lib.org)", "(z-lib", "[Z-Library]", "-- Anna"})
+    if (const size_t at = name.find(site); at != std::string::npos && at > 0) {
+      name = trim(name.substr(0, at));
+      fromSite = true;
+    }
+  if (const size_t at = name.find('{'); at != std::string::npos && at > 0) {
+    by = name.substr(at + 1, name.find('}', at) - at - 1);
+    name.resize(at);
+  } else if (const size_t first = name.find(" -- "); first != std::string::npos && first > 0) {
+    const size_t second = name.find(" -- ", first + 4);
+    if (!fromSite && second == std::string::npos) return;  // a dash that belongs to the title
+    by = name.substr(first + 4, second == std::string::npos ? second : second - first - 4);
+    name.resize(first);
+  } else if (fromSite && !name.empty() && name.back() == ')') {
+    if (const size_t open = name.rfind('('); open != std::string::npos && open > 0) {
+      by = name.substr(open + 1, name.size() - open - 2);
+      name.resize(open);
+    }
+  } else if (!fromSite) {
+    return;
+  }
+  name = trim(name);
+  if (name.empty()) return;
+  title = name;
+  by = trim(by);
+  if (!author.empty() || by.empty() || by.size() > 80 || by.find_first_of("0123456789") != std::string::npos) return;
+  const size_t comma = by.find(',');
+  if (comma != std::string::npos && by.find(',', comma + 1) == std::string::npos && by.find_first_of(";&") == std::string::npos)
+    by = trim(by.substr(comma + 1)) + " " + trim(by.substr(0, comma));
+  author = trim(by);
+}
+
 }  // namespace library

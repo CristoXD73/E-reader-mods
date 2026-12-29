@@ -60,6 +60,13 @@ enum BookMaker {
         }
         guard draft.blocks.contains(where: { !$0.html.isEmpty }) else { throw FitError("There is no text in this file.") }
         if draft.title.isEmpty { draft.title = stem }
+        // Files from the internet are often called "Title{Last, First": that is no title, and no cover is found with it.
+        if let brace = draft.title.firstIndex(of: "{"), brace != draft.title.startIndex {
+            let by = draft.title[draft.title.index(after: brace)...].prefix { $0 != "}" }.split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if draft.author.isEmpty { draft.author = by.count == 2 ? by[1] + " " + by[0] : by.joined(separator: ", ") }
+            draft.title = draft.title[..<brace].trimmingCharacters(in: .whitespaces)
+        }
         PlainText.findChapters(&draft)
         let cover = draft.cover ?? cover(title: draft.title, author: draft.author)
         return Book(data: EpubFile.build(draft, cover: cover), title: draft.title, author: draft.author, note: note, cover: cover)

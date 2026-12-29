@@ -25,6 +25,7 @@
 #include "OpdsServerStore.h"
 #include "RecentBooksStore.h"
 #include "activities/cards/CardsActivity.h"
+#include "activities/home/CoverPickerActivity.h"
 #include "activities/manga/MangaActivity.h"
 #include "activities/wordle/WordleActivity.h"
 #include "activities/words/WordListActivity.h"
@@ -44,6 +45,7 @@ int HomeActivity::getMenuItemCount() const {
 }
 
 void HomeActivity::loadRecentBooks(int maxBooks) {
+  arrivals = RECENT_BOOKS.arrivals();
   recentBooks.clear();
   const auto& books = RECENT_BOOKS.getBooks();
   recentBooks.reserve(coverGridUi ? maxBooks : std::min(static_cast<int>(books.size()), maxBooks));
@@ -138,62 +140,67 @@ void HomeActivity::resolveGridCoverPaths() {
   }
 }
 
-void HomeActivity::loadGridCover(RecentBook& book, int height, bool& showingLoading, Rect& popupRect) {
+void HomeActivity::loadGridCover(RecentBook& book, const int width, const int height, bool& showingLoading, Rect& popupRect) {
   if (gridCoverFailed(book.path)) {
     book.coverBmpPath.clear();
     return;
   }
-  if (!book.coverBmpPath.empty() && Storage.exists(UITheme::getCoverThumbPath(book.coverBmpPath, height).c_str()))
-    return;
-
-  const auto showLoadingOnce = [&] {
-    if (showingLoading) return;
+  if (book.coverBmpPath.empty()) return;
+  const std::string path = HomeCoverCache::pathFor(book.coverBmpPath, width, height);
+  if (Storage.exists(path.c_str())) return;
+  if (!showingLoading) {
     showingLoading = true;
     popupRect = GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
     GUI.fillPopupProgress(renderer, popupRect, 0);
-  };
-
-  // Only one parser lives at a time; EPUB/XTC objects exceed the stack budget.
-  if (FsHelpers::hasReflowableBookExtension(book.path)) {
-    auto epub = makeUniqueNoThrow<Epub>(book.path, "/.crosspoint");
-    if (!epub) {
-      LOG_ERR("HOME", "OOM: cover EPUB");
-      return;
-    }
-    book.coverBmpPath = epub->getThumbBmpPath();
-    const auto thumbPath = epub->getThumbBmpPath(height);
-    if (Storage.exists(thumbPath.c_str())) return;
-
-    const bool isTextBook = Txt::isTxtOrMd(book.path);
-    const auto companionCover = isTextBook ? Txt::findCompanionCoverImage(book.path) : std::string();
-    if (isTextBook && companionCover.empty()) {
-      gridCoverFailures.push_back(book.path);
-      book.coverBmpPath.clear();
-      return;
-    }
-
-    showLoadingOnce();
-    if (isTextBook) {
-      epub->setupCacheDir();
-      if (Txt::convertCoverImageToBmp(companionCover, thumbPath, height)) return;
-    } else if (epub->generateThumbBmpFromSource(height)) {
-      return;
-    }
-  } else if (FsHelpers::hasXtcExtension(book.path)) {
-    auto xtc = makeUniqueNoThrow<Xtc>(book.path, "/.crosspoint");
-    if (!xtc) {
-      LOG_ERR("HOME", "OOM: cover XTC");
-      return;
-    }
-    book.coverBmpPath = xtc->getThumbBmpPath();
-    if (Storage.exists(xtc->getThumbBmpPath(height).c_str())) return;
-    if (xtc->load()) {
-      showLoadingOnce();
-      if (xtc->generateThumbBmp(height)) return;
-    }
   }
+  if (HomeCoverCache::make(book, path, width, height)) return;
   gridCoverFailures.push_back(book.path);
   book.coverBmpPath.clear();
+}
+
+void HomeActivity::askAboutCover(const int index) {
+  if (index < 0 || index >= static_cast<int>(recentBooks.size())) return;
+  const RecentBook book = recentBooks[index];
+  if (!FsHelpers::hasReflowableBookExtension(book.path) && !FsHelpers::hasXtcExtension(book.path)) return;
+  static const char* const options[] = {"Choose a cover", "Cancel"};
+  popup.show("Change cover?", book.title.c_str(), options, 2, 0, [this, book](const int chosen) {
+    if (chosen != 0) return;
+    auto changed = std::make_shared<bool>(false);
+    auto page = makeUniqueNoThrow<CoverPickerActivity>(renderer, mappedInput, book, changed);
+    if (!page) return;
+    greycovers::clear();
+    startActivityForResult(std::move(page), [this, book, changed](const ActivityResult&) {
+      if (*changed) coverChanged(book);
+      requestUpdate();
+    });
+  });
+  requestUpdate();
+}
+
+void HomeActivity::coverChanged(const RecentBook& changed) {
+  RenderLock lock;
+  gridCoverFailures.erase(std::remove(gridCoverFailures.begin(), gridCoverFailures.end(), changed.path), gridCoverFailures.end());
+  resolveGridCoverPaths();
+  HomeCoverCache::forget();
+  if (coverGridUi) coverGridUi->refreshCoverPaths();
+  recentsLoaded = false;
+}
+
+void HomeActivity::showPage() {
+  const bool small = onlySmall.exchange(false);
+  if (small && inGreys) {
+    greycovers::keep(renderer);
+    const int wide = renderer.getScreenWidth(), high = renderer.getScreenHeight();
+    if (coverGridUi->onDesk() && coverGridUi->clockBottom() > 0) {
+      renderer.displayWindow(0, 0, wide, coverGridUi->clockBottom());
+      renderer.displayWindow(0, coverGridUi->weekTop(), wide, high - coverGridUi->weekTop());
+    } else {
+      renderer.displayWindow(0, 0, wide, high);
+    }
+    return;
+  }
+  inGreys = greycovers::show(renderer);
+  if (!inGreys) renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
 }
 
 bool HomeActivity::loadRecentCovers(int coverHeight) {
@@ -210,21 +217,21 @@ bool HomeActivity::loadRecentCovers(int coverHeight) {
     // The Desk shows the current book only.
     if (coverGridUi && coverGridUi->onDesk()) {
       if (coverGridUi->barThumbHeightFor() > 0) {
-        loadGridCover(book, coverGridUi->barThumbHeightFor(), showingLoading, popupRect);
+        loadGridCover(book, coverGridUi->barThumbWidthFor(), coverGridUi->barThumbHeightFor(), showingLoading, popupRect);
         gridChanged = gridChanged || showingLoading;
       }
       break;
     }
     if (coverGridUi) {
       const bool hadPath = !book.coverBmpPath.empty();
-      loadGridCover(book, thumbHeight, showingLoading, popupRect);
+      loadGridCover(book, coverGridUi->thumbWidthFor(), thumbHeight, showingLoading, popupRect);
       gridChanged = gridChanged || showingLoading || hadPath != !book.coverBmpPath.empty();
       ++progress;
       if (showingLoading) GUI.fillPopupProgress(renderer, popupRect, progress * 100 / recentBooks.size());
       // The current book once more, small, for the bar at the bottom.
       if (&book == &recentBooks.front() && !book.coverBmpPath.empty() && coverGridUi->barThumbHeightFor() > 0) {
         RecentBook again = book;
-        loadGridCover(again, coverGridUi->barThumbHeightFor(), showingLoading, popupRect);
+        loadGridCover(again, coverGridUi->barThumbWidthFor(), coverGridUi->barThumbHeightFor(), showingLoading, popupRect);
         gridChanged = gridChanged || showingLoading;
       }
       continue;
@@ -300,7 +307,8 @@ void HomeActivity::onEnter() {
   loadRecentBooks(coverGridUi ? CoverGridHomeUi::MAX_BOOKS : metrics.homeRecentBooksCount);
   hasContinueReading = !recentBooks.empty();
   if (coverGridUi) {
-    fillCoverGridFromLibrary();
+    // The shelf holds what its owner opened or sent to the reader, and nothing else; only an empty one is filled from the card.
+    if (recentBooks.empty()) fillCoverGridFromLibrary();
     resolveGridCoverPaths();
     const HomeMenuItem slot = slotItem();
     coverGridUi->startOn(!startOnShelf);
@@ -324,6 +332,7 @@ void HomeActivity::onEnter() {
 void HomeActivity::onExit() {
   Activity::onExit();
 
+  greycovers::clear();
   coverGridUi.reset();
 
   // Free the stored cover buffer if any
@@ -368,6 +377,12 @@ void HomeActivity::freeCoverBuffer() {
 }
 
 void HomeActivity::loop() {
+  if (popup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
+  if (coverGridUi && !popup.isActive() && arrivals != RECENT_BOOKS.arrivals()) {
+    arrivals = RECENT_BOOKS.arrivals();
+    activityManager.goHome();
+    return;
+  }
   const int menuCount = getMenuItemCount();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
@@ -418,11 +433,13 @@ void HomeActivity::loop() {
   const auto swipe = mappedInput.wasSwipe();
   if (swipe == MappedInputManager::SwipeDir::Up) {
     selectorIndex = ButtonNavigator::nextIndex(selectorIndex, menuCount);
+    onlySmall = true;
     requestUpdate();
     return;
   }
   if (swipe == MappedInputManager::SwipeDir::Down) {
     selectorIndex = ButtonNavigator::previousIndex(selectorIndex, menuCount);
+    onlySmall = true;
     requestUpdate();
     return;
   }
@@ -439,15 +456,20 @@ void HomeActivity::loop() {
 
   if (coverGridUi) {
     const int touched = coverGridUi->selectedAction(mappedInput);
+    if (const int held = coverGridUi->takeHeld(); held >= 0) return askAboutCover(held);
     // Back on the Bookshelf goes to the Desk.
     if (mappedInput.wasHomeGesture() || mappedInput.wasReleased(MappedInputManager::Button::Back)) coverGridUi->showDesk(true);
     if (coverGridUi->takePageChanged()) {
       selectorIndex = 0;
       recentsLoaded = false;
+      onlySmall = false;
       requestUpdate();
       return;
     }
-    if (coverGridUi->clockMoved()) requestUpdate();
+    if (coverGridUi->clockMoved()) {
+      onlySmall = true;
+      requestUpdate();
+    }
     if (touched == CoverGridHomeUi::GO_APPS) {
       activityManager.goToApps();
       return;
@@ -494,6 +516,7 @@ void HomeActivity::loop() {
         idx = (idx + count + dir) % count;
       }
       selectorIndex = base + idx;
+      onlySmall = true;
       requestUpdate();
     };
     buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up},
@@ -567,6 +590,12 @@ void HomeActivity::render(RenderLock&&) {
   // self-insets in drawHeader, so only the cover/menu need it here.
   const Rect content = UITheme::getInstance().getContentArea(renderer);
 
+  if (popup.isActive()) {
+    // It goes over what the panel shows; closing it draws the page again.
+    popup.processRender(renderer, mappedInput);
+    onlySmall = false;
+    return;
+  }
   renderer.clearScreen();
   if (coverGridUi) {
     const auto drawGrid = [&] {
@@ -589,6 +618,7 @@ void HomeActivity::render(RenderLock&&) {
     if (heightChanged) {
       coverGridUi->refreshCoverPaths();
       recentsLoaded = false;
+      onlySmall = false;
     }
     // Redraw only when the covers changed: the draw above already used them.
     if (!recentsLoaded && !recentsLoading && (loadRecentCovers(CoverGridHomeUi::THUMB_HEIGHT) || heightChanged)) {
@@ -600,7 +630,7 @@ void HomeActivity::render(RenderLock&&) {
         requestUpdate();
       }
     }
-    renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+    showPage();
     firstRenderDone = true;
     return;
   }

@@ -275,7 +275,7 @@ bool decodeBmp(const uint8_t* data, const size_t size, const PictureInfo& info, 
   const int depth = little16(data + 28);
   const uint32_t packed = little32(data + 30);
   const bool fromTop = static_cast<int32_t>(little32(data + 22)) < 0;
-  if ((packed && packed != 3) || (depth != 1 && depth != 4 && depth != 8 && depth != 24 && depth != 32)) return false;
+  if ((packed && packed != 3) || (depth != 1 && depth != 2 && depth != 4 && depth != 8 && depth != 24 && depth != 32)) return false;
   uint8_t shade[256] = {};
   if (depth <= 8)
     for (int i = 0; i < 1 << depth && 14 + header + i * 4 + 2 < size; ++i) {

@@ -1,121 +1,134 @@
 #include "HomeCoverCache.h"
 
+#include <CoverPress.h>
+#include <Epub.h>
+#include <FsHelpers.h>
 #include <GfxRenderer.h>
-#include <HalDisplay.h>
+#include <HalStorage.h>
 #include <Logging.h>
+#include <Memory.h>
+#include <Xtc.h>
 
 #include <algorithm>
 
+#include "RecentBooksStore.h"
 #include "UITheme.h"
 
 namespace fui = freeink::ui;
 
-HalMemory::PsramBuffer HomeCoverCache::coverCache;
-std::array<HomeCoverCache::CachedCover, HomeCoverCache::MAX_COVERS> HomeCoverCache::cachedCovers{};
-size_t HomeCoverCache::coverCacheCapacity = 0;
-size_t HomeCoverCache::coverCacheUsed = 0;
-int HomeCoverCache::coverCacheOrientation = -1;
-bool HomeCoverCache::coverCacheInverted = false;
+namespace {
 
-void HomeCoverCache::begin() {
-  // Kept from an earlier visit to Home: reuse the snapshots instead of allocating again.
-  if (coverCache) return;
-  // Cover regions do not overlap. Each may widen by one physical byte per row.
-  coverCacheCapacity = renderer.getRegionByteSize(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight()) +
-                       MAX_COVERS * std::max(renderer.getScreenWidth(), renderer.getScreenHeight());
-  coverCache = HalMemory::allocatePsram(coverCacheCapacity);
-  if (!coverCache) {
-    LOG_ERR("HOME", "PSRAM cover cache unavailable (%u bytes); rendering uncached", unsigned(coverCacheCapacity));
-    coverCacheCapacity = 0;
+constexpr size_t MOST_BYTES = 5 * 1024 * 1024;
+
+greycovers::Cover readCover(const std::string& path, const int width, const int height) {
+  HalFile file;
+  if (path.empty() || !Storage.exists(path.c_str()) || !Storage.openFileForRead("COVER", path, file)) return nullptr;
+  auto cover = std::make_shared<manga::Picture>();
+  cover->width = width;
+  cover->height = height;
+  cover->rowBytes = (static_cast<size_t>(width) + 3) / 4;
+  if (file.size() != cover->bytes()) return nullptr;
+  cover->data = manga::takeBytes(cover->bytes());
+  if (!cover->data || file.read(cover->data.get(), cover->bytes()) != static_cast<int>(cover->bytes())) return nullptr;
+  return cover;
+}
+
+manga::Picture pressFile(const std::string& picture, const int width, const int height) {
+  HalFile file;
+  if (!Storage.exists(picture.c_str()) || !Storage.openFileForRead("COVER", picture, file)) return {};
+  const size_t size = file.size();
+  if (size == 0 || size > MOST_BYTES) return {};
+  const manga::Bytes bytes = manga::takeBytes(size);
+  if (!bytes || file.read(bytes.get(), size) != static_cast<int>(size)) return {};
+  file.close();
+  return manga::pressCover(bytes.get(), size, width, height);
+}
+
+// A bound book: a dark spine with a crease beside it, and a thin line around everything.
+void bind(manga::Picture& p) {
+  const auto set = [&p](const int x, const int y, const int grey) {
+    uint8_t& four = p.data.get()[p.rowBytes * y + x / 4];
+    const int shift = 6 - x % 4 * 2;
+    four = static_cast<uint8_t>((four & ~(3 << shift)) | grey << shift);
+  };
+  for (int y = 0; y < p.height; ++y) {
+    for (int x = 0; x < 3; ++x) set(x, y, 0);
+    set(3, y, 1);
+    set(4, y, 2);
+    set(p.width - 1, y, 0);
+  }
+  for (int x = 0; x < p.width; ++x) {
+    set(x, 0, 0);
+    set(x, p.height - 1, 0);
   }
 }
 
-void HomeCoverCache::invalidate() {
-  coverCacheUsed = 0;
-  for (auto& cached : cachedCovers) cached = CachedCover{};
+}  // namespace
+
+std::array<HomeCoverCache::Kept, HomeCoverCache::MAX_COVERS> HomeCoverCache::kept{};
+
+void HomeCoverCache::forget() {
+  for (auto& k : kept) k = Kept{};
 }
 
-void HomeCoverCache::invalidate(size_t index) {
-  if (index < cachedCovers.size()) cachedCovers[index].valid = false;
+std::string HomeCoverCache::pathFor(const std::string& thumbPath, const int width, const int height) {
+  const size_t slash = thumbPath.rfind('/');
+  if (slash == std::string::npos || width < 1 || height < 1) return {};
+  return thumbPath.substr(0, slash) + "/shelf_full_" + std::to_string(width) + "x" + std::to_string(height) + ".grey";
 }
 
-void HomeCoverCache::prepare() {
-  const int orientation = static_cast<int>(renderer.getOrientation());
-  // Night mode stores images pre-inverted, so a snapshot from the other
-  // polarity would paste back as a negative.
-  const bool inverted = display.isInverted();
-  if (coverCacheOrientation != orientation || coverCacheInverted != inverted) {
-    invalidate();
-    coverCacheOrientation = orientation;
-    coverCacheInverted = inverted;
-  }
+greycovers::Cover HomeCoverCache::read(const std::string& path, const int width, const int height) {
+  return readCover(path, width, height);
 }
 
-bool HomeCoverCache::paint(fui::Rect rect, size_t index, const std::string& path) {
-  if (index >= cachedCovers.size()) return false;
-  auto& cached = cachedCovers[index];
-  uint8_t* const cacheData = coverCache.get();
-  const bool sameRect = cached.rect.x == rect.x && cached.rect.y == rect.y && cached.rect.width == rect.width &&
-                        cached.rect.height == rect.height;
-  if (coverCache && cached.valid && sameRect && cached.path == path) {
-    // Same file as when the snapshot was taken? A regenerated thumbnail of a
-    // different size is drawn again; a placeholder is redrawn once its file appears.
-    bool sameFile = false;
-    if (path.empty()) {
-      sameFile = !cached.drawn;
-    } else if (Storage.openFileForRead("HOME", path, coverFile)) {
-      sameFile = cached.drawn && static_cast<uint64_t>(coverFile.size()) == cached.fileSize;
-      coverFile.close();
-    } else {
-      sameFile = !cached.drawn;
-    }
-    if (sameFile &&
-        renderer.copyBufferToRegion(rect.x, rect.y, rect.width, rect.height, cacheData + cached.offset, cached.bytes)) {
-      return true;
-    }
+greycovers::Cover HomeCoverCache::press(const RecentBook& book, const int width, const int height, const bool chosen) {
+  const unsigned long from = millis();
+  manga::Picture made;
+  if (chosen) made = pressFile(Epub::chosenCoverPath(book.path), width, height);
+  // Only one parser lives at a time; these objects exceed the stack budget.
+  if (made) {
+  } else if (FsHelpers::hasReflowableBookExtension(book.path)) {
+    auto epub = makeUniqueNoThrow<Epub>(book.path, "/.crosspoint");
+    if (!epub) return nullptr;
+    epub->setupCacheDir();
+    const std::string picture = epub->getCachePath() + "/.shelf.img";
+    if (epub->extractCover(picture)) made = pressFile(picture, width, height);
+    if (Storage.exists(picture.c_str())) Storage.remove(picture.c_str());
+  } else if (FsHelpers::hasXtcExtension(book.path)) {
+    auto xtc = makeUniqueNoThrow<Xtc>(book.path, "/.crosspoint");
+    if (!xtc || !xtc->load()) return nullptr;
+    // Its first page is as large as the screen: many of its black and white dots make one grey.
+    if (xtc->generateCoverBmp()) made = pressFile(xtc->getCoverBmpPath(), width, height);
   }
-  cached.valid = false;
-  bool drawn = false;
-  uint64_t fileSize = 0;
-  if (!path.empty() && Storage.openFileForRead("HOME", path, coverFile)) {
-    fileSize = coverFile.size();
-    if (coverBitmap.parseHeaders() == BmpReaderError::Ok && coverBitmap.getWidth() > 0 && coverBitmap.getHeight() > 0) {
-      // The art nudges a few px right of center; the spine below hugs its
-      // left edge either way.
-      constexpr int ART_SHIFT = 3;
-      drawn = GUI.drawCoverThumbFill(renderer, coverBitmap, Rect{rect.x, rect.y, rect.width, rect.height}, ART_SHIFT);
-      if (drawn) {
-        renderer.drawRect(rect.x, rect.y, rect.width, rect.height);
-        // False spine glued to the art's left edge (centered art means that
-        // edge moves with each cover's fit margin): a dark band with a
-        // dithered crease makes every cover read as a bound book. Drawn here
-        // so the PSRAM snapshot below captures it.
-        const int artLeft = std::max<int>(rect.x, rect.x + (rect.width - coverBitmap.getWidth()) / 2 + ART_SHIFT);
-        renderer.fillRect(artLeft, rect.y, 3, rect.height);
-        renderer.fillRectDither(artLeft + 3, rect.y, 2, rect.height, Color::LightGray);
-      }
-    }
-    coverFile.close();
+  if (!made) {
+    LOG_ERR("COVER", "No cover for %s", book.path.c_str());
+    return nullptr;
   }
-  if (!drawn) {
+  bind(made);
+  LOG_INF("COVER", "%dx%d made in %lu ms", width, height, millis() - from);
+  return std::make_shared<const manga::Picture>(std::move(made));
+}
+
+bool HomeCoverCache::make(const RecentBook& book, const std::string& path, const int width, const int height) {
+  const auto cover = press(book, width, height, true);
+  if (!cover) return false;
+  if (const size_t slash = path.rfind('/'); slash != std::string::npos) Storage.ensureDirectoryExists(path.substr(0, slash).c_str());
+  HalFile file;
+  return Storage.openFileForWrite("COVER", path, file) && file.write(cover->data.get(), cover->bytes()) == cover->bytes();
+}
+
+bool HomeCoverCache::paint(const fui::Rect rect, const size_t index, const std::string& path) {
+  if (index >= kept.size()) return false;
+  Kept& k = kept[index];
+  if (!k.cover || k.path != path || k.cover->width != rect.width || k.cover->height != rect.height) {
+    k.path = path;
+    k.cover = readCover(path, rect.width, rect.height);
+  }
+  if (k.cover) {
+    greycovers::place(renderer, k.cover, rect.x, rect.y);
+  } else {
     GUI.drawCoverPlaceholder(renderer, Rect{rect.x, rect.y, rect.width, rect.height});
     renderer.drawRect(rect.x, rect.y, rect.width, rect.height);
-  }
-  cached.path = path;
-  cached.drawn = drawn;
-  cached.fileSize = fileSize;
-  if (coverCache) {
-    const size_t needed = renderer.getRegionByteSize(rect.x, rect.y, rect.width, rect.height);
-    if (needed > cached.bytes && needed <= coverCacheCapacity - coverCacheUsed) {
-      cached.offset = coverCacheUsed;
-      cached.bytes = needed;
-      coverCacheUsed += needed;
-    }
-    if (needed > 0 && needed <= cached.bytes) {
-      cached.rect = rect;
-      cached.valid =
-          renderer.copyRegionToBuffer(rect.x, rect.y, rect.width, rect.height, cacheData + cached.offset, cached.bytes);
-    }
   }
   return true;  // The cover slot is painted, including fallback art.
 }

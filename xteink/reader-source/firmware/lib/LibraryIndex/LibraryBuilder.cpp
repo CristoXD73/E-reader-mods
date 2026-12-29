@@ -215,6 +215,12 @@ bool equalsLowerAscii(const std::string_view name, const std::string_view lower)
   });
 }
 
+std::vector<std::string> bookPlaces;  // see setBookPlaces()
+
+bool isText(const std::string_view name) {
+  return FsHelpers::checkFileExtension(name, ".txt") || FsHelpers::checkFileExtension(name, ".md");
+}
+
 bool isLibrarySkipped(const std::string_view path, bool isNormalizedPath = false) {
   // Library-only exclusions: these directories must remain accessible in file managers.
   constexpr std::string_view ROOTS[] = {"fonts", "dictionaries", "plugins", "sleep", "sleep-overlay"};
@@ -223,7 +229,8 @@ bool isLibrarySkipped(const std::string_view path, bool isNormalizedPath = false
   for (const auto root : ROOTS) {
     if (equalsLowerAscii(name, root)) return true;
   }
-  return false;
+  if (bookPlaces.empty() || name.empty()) return false;
+  return std::none_of(bookPlaces.begin(), bookPlaces.end(), [&](const auto& place) { return equalsLowerAscii(name, place); });
 }
 
 std::string stemOf(const std::string& name) {
@@ -393,6 +400,7 @@ int findPrior(WalkState& st, const uint64_t pathHash) {
       loaded = epub.loadMetadata(bookTitle, author);
     }
     if (loaded) {
+      if (!bookTitle.empty()) tidyTitle(bookTitle, author);
       entry.record.metadataStatus = CLIX_METADATA_EXTRACTED;
       if (!bookTitle.empty()) {
         title = std::move(bookTitle);
@@ -524,6 +532,7 @@ void walk(WalkState& st, HalFile& dir, const std::string& path, const int depth)
       continue;
     }
     if (!isLibraryBookFile(name)) continue;
+    if (!bookPlaces.empty() && depth == 0 && isText(name) && normalizeLibraryRootAliases(path).empty()) continue;
 
     // A zero-length book is a dangling directory entry: the name enumerates but
     // the contents do not exist. Counted rather than silently dropped.
@@ -1084,10 +1093,16 @@ bool emitIndex(const char* folderStagePath, WalkState& st, const uint16_t* order
 
 const char* libraryIndexPath() { return INDEX_PATH; }
 
+void setBookPlaces(std::vector<std::string> folders) { bookPlaces = std::move(folders); }
+
 bool isLibraryBookFile(const std::string_view path) {
   // Match the walk's exclusions in every path component. A lone "." names the folder itself.
   const std::string_view relativePath = normalizeLibraryRootAliases(path);
-  if (isLibrarySkipped(relativePath, true)) return false;
+  if (relativePath.find('/') != std::string_view::npos) {
+    if (isLibrarySkipped(relativePath, true)) return false;
+  } else if (!bookPlaces.empty() && !path.empty() && path.front() == '/' && isText(relativePath)) {
+    return false;  // directly on the card
+  }
   size_t start = 0;
   while (start < relativePath.size()) {
     const size_t slash = relativePath.find('/', start);

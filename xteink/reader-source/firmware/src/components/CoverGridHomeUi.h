@@ -2,6 +2,7 @@
 
 #include <array>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "HomeCoverCache.h"
@@ -37,8 +38,15 @@ class CoverGridHomeUi final : public UiAppHost {
   // Thumbs must be generated at the drawn size: rescaling a dithered 1-bit
   // image aliases badly.
   int thumbHeightFor() const;
+  int thumbWidthFor() const { return thumbHeightFor() * 2 / 3; }
   // The same for the small cover of the current book in the bottom bar; 0 = no bar.
   int barThumbHeightFor() const { return barThumbHeight; }
+  int barThumbWidthFor() const { return barThumbHeight * 2 / 3; }
+  // The book that was held, or -1; asked after selectedAction().
+  int takeHeld() { return std::exchange(held, -1); }
+  // On the Desk, the rows that change with the clock: from the top to clockBottom(), and from weekTop() on.
+  int clockBottom() const { return deskClockBottom; }
+  int weekTop() const { return deskWeekTop; }
   bool takeThumbHeightChanged();
   // Upright there are two pages: the Desk (clock, current book, week, sun) and the Bookshelf.
   bool onDesk() const;
@@ -85,6 +93,9 @@ class CoverGridHomeUi final : public UiAppHost {
   int askedMinute = -1;
   int selected = 0;
   int pending = -1;
+  int held = -1;
+  int deskClockBottom = 0;
+  int deskWeekTop = 0;
   int progress = -1;
   SlotTab slotTab = SlotTab::NONE;
   bool hasContinueReading = false;

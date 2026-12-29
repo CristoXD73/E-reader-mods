@@ -27,9 +27,11 @@ constexpr size_t LOG_MAX = 1024 * 1024;
 constexpr int HOURS = 168, PASTS = 8;
 constexpr uint32_t REAL_CLOCK = 1735689600;  // 2025
 
-// Milliamperes. From the data sheet of the ESP32-S3 and of parts like these, not measured on this reader. Only how they
-// stand to each other matters. log.csv is there to correct them.
-constexpr float FAST = 45, SLOW = 28, LIGHT = 40, WIFI = 12, WIFI_BUSY = 95, REMOTE = 12, BEACON = 60, PANEL = 25, ASLEEP = 0.3f;
+// Milliamperes; only how they stand to each other matters. The light, the panel, the Wi-Fi and the sleep are fitted to
+// 64 lines of log.csv of this reader (27 hours, December 2026): the light takes 2.7 times and sleep 7 times what the
+// data sheets had suggested. The rest is still from data sheets. WIFI is the Wi-Fi being on, also while it is held awake
+// for the PC; WIFI_BUSY is only for real loading.
+constexpr float FAST = 45, SLOW = 28, LIGHT = 108, WIFI = 20, WIFI_BUSY = 95, REMOTE = 12, BEACON = 60, PANEL = 68, ASLEEP = 2.0f;
 
 struct Facts {  // since the last line of the log, seconds
   float fast, slow, light, wifi, wifiBusy, remote, beacon, panel, sleep;
@@ -342,7 +344,7 @@ void tick(const Now& now) {
     if (now.wifi) {
       // The Wi-Fi is up for the PC, whatever is on the screen, unless that needs it itself.
       const User for_ = usesWifi(user) ? user : now.mangaLoading ? User::Manga : User::PcLink;
-      need(for_, Part::Wifi, seconds * (now.wifiBusy ? WIFI_BUSY : WIFI));
+      need(for_, Part::Wifi, seconds * (now.mangaLoading ? WIFI_BUSY : WIFI));
       (now.wifiBusy ? s.facts.wifiBusy : s.facts.wifi) += seconds;
       if (for_ == User::PcLink && user != User::PcLink) s.seconds[static_cast<int>(User::PcLink)] += whole;
     }

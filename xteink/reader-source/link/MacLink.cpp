@@ -48,6 +48,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
 #include "activities/transfer/TransferActivity.h"
+#include "components/GreyCovers.h"
 #include "components/UITheme.h"
 #include "network/ProtectedPaths.h"
 #include "util/BatteryLog.h"
@@ -71,6 +72,9 @@
 #include "network/FirmwareFlasher.h"
 #include "network/OtaBootSwitch.h"
 #endif
+
+// In BatteryMonitor.cpp: the charge in 1/256 %.
+bool batteryFineLevel(uint16_t& level);
 
 namespace maclink {
 namespace {
@@ -611,6 +615,7 @@ bool finishWork() {
   if (Storage.exists(job->path.c_str())) clearBookCache(job->path);
   if (!Storage.replaceFile(job->part.c_str(), job->path.c_str())) return failWork("cannot put the file in its place");
   fileChanged(job->path.c_str());
+  RECENT_BOOKS.addArrived(job->path);
   arrivalNow(arrivalIsUpdate ? Stage::Ready : Stage::Done, arrivalIsUpdate ? 50 : 100);
   job.reset();
   return reply(doc);
@@ -791,6 +796,10 @@ bool doScreen() {
   {
     RenderLock lock;
     memcpy(copy, display.getFrameBuffer(), size);
+    greycovers::intoCopy(display.getFrameBuffer(), copy);
+    // In dark mode the page is turned over on its way to the panel: send it the way it looks.
+    if (display.isInverted())
+      for (size_t i = 0; i < size; ++i) copy[i] = static_cast<uint8_t>(~copy[i]);
   }
   JsonDocument head;
   head["width"] = display.getDisplayWidth();
@@ -1713,15 +1722,40 @@ static bool sleepLightWhenConnected() {
   return sleepLightWhenConnectedFlag;
 }
 
+// The light must run from the cable and never wear the battery. A weak port, or a charger that rests because the battery
+// is full, would show as a level that falls although the cable is in: then the light stays off until the level is back
+// or the cable was out (that is a new start).
+static bool cableCarriesLight() {
+  constexpr uint16_t PERCENT = 256;
+  static uint16_t highest = 0;
+  static uint32_t lookedAt = 0;
+  static bool carries = true;
+  if (lookedAt != 0 && millis() - lookedAt < 30000) return carries;
+  lookedAt = std::max<uint32_t>(1, millis());
+  uint16_t level = 0;
+  if (!batteryFineLevel(level)) return carries;
+  highest = std::max(highest, level);
+  const bool now = carries ? level + 2 * PERCENT > highest : level >= highest;
+  if (now != carries) LOG_INF("LINK", "Sleep light: the battery %s at %u%%", now ? "is back" : "falls on the cable", level / PERCENT);
+  return carries = now;
+}
+
 static void setSleepScreenLight() {
   if (!sleepLightReady) {
     Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, false);
     sleepLightReady = true;
   }
   if (!Frontlight.present()) return;
-  const bool on = gpio.isUsbConnected() && sleepLightWhenConnected();
-  if (on) Frontlight.setBrightness(SETTINGS.frontlightBrightness);
-  Frontlight.setOn(on);
+  // Full brightness, whatever is set for reading: at the 2 % somebody reads with, the light looks broken. The setting
+  // itself stays, and a full start puts it back. This is asked again and again, so whatever turns the light off or
+  // down is put right within a moment.
+  constexpr uint8_t FULL = 100;
+  const bool on = (gpio.isUsbConnected() || computerOnCable()) && sleepLightWhenConnected() && cableCarriesLight();
+  if (on && Frontlight.brightness() != FULL) Frontlight.setBrightness(FULL);
+  if (on != Frontlight.isOn()) {
+    Frontlight.setOn(on);
+    LOG_INF("LINK", "Sleep light %s", on ? "on, 100%" : "off");
+  }
 }
 
 static void stayOnCable() {

@@ -19,6 +19,7 @@
 //   * Install is write-then-rename, so an interrupted build leaves the previous
 //     index untouched rather than a half-written one.
 
+#include <vector>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -76,8 +77,13 @@ const char* libraryIndexPath();
 bool markLibraryIndexDirty();
 bool isLibraryIndexDirty();
 
+// The folders of the card that hold books, in lower case and without slashes. While there are any, nothing else is a
+// book: not a file in another folder, whatever wrote it, and not a text that lies directly on the card (an EPUB or XTC
+// there still is one). None, as at first: the whole card is searched except the folders of the system.
+void setBookPlaces(std::vector<std::string> folders);
+
 // Whether `path` (a full path or a bare name) passes the walk's name filter: a
-// book extension, and no hidden or system folder or file name.
+// book extension, no hidden or system folder or file name, and a place for books.
 bool isLibraryBookFile(std::string_view path);
 
 }  // namespace library

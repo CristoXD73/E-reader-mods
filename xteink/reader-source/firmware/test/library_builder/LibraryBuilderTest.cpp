@@ -1,3 +1,4 @@
+#include <LibraryText.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -680,4 +681,53 @@ TEST_F(LibraryBuilderTest, SortAllocationFailureProducesValidDegradedIndex) {
   LibraryIndexFile index;
   ASSERT_TRUE(index.open(INDEX));
   EXPECT_EQ(index.bookCount(), 513);
+}
+
+// Files of apps are no books, whatever the app is called (docs/book-places.md).
+struct BookPlaces : LibraryBuilderTest {
+  void SetUp() override {
+    LibraryBuilderTest::SetUp();
+    setBookPlaces({"books", "downloads", "libby"});
+  }
+  void TearDown() override { setBookPlaces({}); }
+};
+
+TEST_F(BookPlaces, OnlyTheirFoldersCount) {
+  for (const auto* path : {"/Books/a.epub", "/BOOKS/deep/er/a.txt", "/Downloads/Calibre/a.xtc", "/Libby/a.epub", "/a.epub", "/a.xtc", "a.epub", "a.txt"})
+    EXPECT_TRUE(isLibraryBookFile(path)) << path;
+  for (const auto* path : {"/Location/Last known location.txt", "/Cards/timing.txt", "/Any new app/a.epub", "/Books2/a.epub", "/notes.txt",
+                           "/./notes.md", "/Books/My Clippings.txt", "/Books/.hidden/a.epub"})
+    EXPECT_FALSE(isLibraryBookFile(path)) << path;
+}
+
+TEST_F(BookPlaces, TheIndexHoldsNothingElse) {
+  for (const auto* path : {"/Books/one.txt", "/books/sub/two.epub", "/Location/Last known location.txt", "/Any new app/three.epub", "/notes.txt"})
+    fake::add(path);
+  ASSERT_TRUE(buildLibraryIndex("/", stats, false));
+  EXPECT_EQ(stats.books, 4u);  // a.epub, b.epub, one.txt, two.epub
+  EXPECT_EQ(fake::directoryEntriesByPath["/Location/Last known location.txt"], 0u);
+  EXPECT_EQ(fake::directoryEntriesByPath["/Any new app/three.epub"], 0u);
+}
+
+// Titles that are really file names from the internet.
+TEST(TidyTitle, SplitsWhatIsNoTitle) {
+  const char* const cases[][4] = {
+      {"Flow My Tears The Policeman Said{Dick, Philip", "", "Flow My Tears The Policeman Said", "Philip Dick"},
+      {"Dune {Frank Herbert}", "", "Dune", "Frank Herbert"},
+      {"Dune {Frank Herbert}", "F. Herbert", "Dune", "F. Herbert"},
+      {"Dune (Frank Herbert) (Z-Library)", "", "Dune", "Frank Herbert"},
+      {"Dune -- Herbert, Frank -- Ace, 1990 -- abc123 -- Anna\u2019s Archive", "", "Dune", "Frank Herbert"},
+      {"1984", "George Orwell", "1984", "George Orwell"},
+      {"Alien (Novel)", "", "Alien (Novel)", ""},
+      {"Peace -- At Last", "", "Peace -- At Last", ""},
+      {"Catch-22 - A Novel", "", "Catch-22 - A Novel", ""},
+      {"{x}", "", "{x}", ""},
+      {"", "", "", ""},
+  };
+  for (const auto& c : cases) {
+    std::string title = c[0], author = c[1];
+    tidyTitle(title, author);
+    EXPECT_EQ(title, std::string(c[2])) << c[0];
+    EXPECT_EQ(author, std::string(c[3])) << c[0];
+  }
 }
