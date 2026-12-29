@@ -66,6 +66,7 @@
 
 #include "SimulatorLifecycle.h"
 #else
+#include <driver/rtc_io.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include <soc/usb_serial_jtag_reg.h>
@@ -1622,8 +1623,29 @@ static bool updateBoot = false;
 
 bool bootedFromUpdate() { return updateBoot; }
 
+// The charger's signal, which wakes the sleeping reader the moment charging starts.
+#ifndef SIMULATOR
+static gpio_num_t chargePin() { return static_cast<gpio_num_t>(BoardConfig::ACTIVE.batteryChargeStatus); }
+#endif
+static bool chargeCanWake() {
+#ifdef SIMULATOR
+  return false;
+#else
+  return BoardConfig::ACTIVE.batteryChargeStatus >= 0 && rtc_gpio_is_valid_gpio(chargePin());
+#endif
+}
+RTC_DATA_ATTR static uint8_t falseCharges = 0;  // woken by the signal, and nothing was charging
+static void armChargeWake() {
+#ifndef SIMULATOR
+  // The power button has ext1 to itself, with the other level. A cable that comes in just before the sleep wakes it too:
+  // the level counts, not the change.
+  if (chargeCanWake() && falseCharges < 3) esp_sleep_enable_ext0_wakeup(chargePin(), BoardConfig::ACTIVE.batteryChargeStatusActiveHigh ? 1 : 0);
+#endif
+}
+
 void guardUpdate() {
 #ifndef SIMULATOR
+  if (chargeCanWake()) rtc_gpio_deinit(chargePin());  // after a sleep it reads nothing until this
   const uint8_t starts = readTrial();
   if (starts == 0) return;
   if (starts < 4) {
@@ -1664,6 +1686,7 @@ static void armSleepTimer() {
   signalDueIn -= std::min(seconds, signalDueIn);
   batterylog::asleep();
   esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(seconds) * 1000000);
+  armChargeWake();
 }
 
 bool isNapWake() {
@@ -1675,7 +1698,8 @@ bool isNapWake() {
     if (napWakeMagic == NAP_HOLD_MAGIC) napWakeMagic = 0;
     return heldStart = yes;
   }();
-  return held || (esp_reset_reason() == ESP_RST_DEEPSLEEP && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER);
+  const auto cause = esp_sleep_get_wakeup_cause();
+  return held || (esp_reset_reason() == ESP_RST_DEEPSLEEP && (cause == ESP_SLEEP_WAKEUP_TIMER || cause == ESP_SLEEP_WAKEUP_EXT0));
 #endif
 }
 
@@ -1730,8 +1754,14 @@ static void expectDoorbell() {
   findbeacon::expectCall(calls);
 }
 
+static void setSleepScreenLight(bool last = false);
+
 void beaconWake() {
-  if (heldStart || computerOnCable() || gpio.isUsbConnected()) return;  // on to the nap, which stays, with the light
+  if (gpio.isUsbConnected()) falseCharges = 0;
+#ifndef SIMULATOR
+  else if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0 && falseCharges < 3) ++falseCharges;
+#endif
+  if (heldStart || computerOnCable() || gpio.isUsbConnected()) return setSleepScreenLight();  // the light first; the nap stays with it
   const bool signal = findbeacon::ready() && signalDueIn == 0;
   if (!signal && !atHome()) return;
   if (signal) signalDueIn = findbeacon::EVERY_S;
@@ -1739,6 +1769,7 @@ void beaconWake() {
   updateIsGood();
   const auto pressed = [] {
     gpio.update();
+    if (gpio.isUsbConnected()) setSleepScreenLight();
     return gpio.isPressed(HalGPIO::BTN_POWER);
   };
   uint16_t battery = 100;
@@ -1747,7 +1778,8 @@ void beaconWake() {
   batterylog::background(signal ? batterylog::User::Signal : batterylog::User::PcLink, gpio.isUsbConnected(), millis() - from, 0);
   if (findbeacon::rung()) napDueIn = 0;
   if (pressed()) restartNow(true);
-  if (napDueIn == 0 || computerOnCable()) return;  // now the nap itself
+  if (napDueIn == 0 || computerOnCable() || gpio.isUsbConnected()) return;  // now the nap itself
+  setSleepScreenLight(true);
   armSleepTimer();
   powerManager.startDeepSleep(gpio);
 }
@@ -1762,9 +1794,11 @@ static bool sleepLightReady = false;
 //   sleepLightWhenConnected=1  screen light stays on while sleeping and plugged in
 //   sleepLightWhenConnected=0  screen light stays off while sleeping
 static uint32_t featureReadAt = 0;
-static bool sleepLightWhenConnectedFlag = true;
+RTC_DATA_ATTR static bool sleepLightWhenConnectedFlag = true;  // kept over the sleep: the light comes on before the card
+static bool cardLooked = false;
 
 static bool sleepLightWhenConnected() {
+  if (!cardLooked) return sleepLightWhenConnectedFlag;
   if (featureReadAt != 0 && millis() - featureReadAt < 3000) return sleepLightWhenConnectedFlag;
   featureReadAt = millis() ? millis() : 1;
   sleepLightWhenConnectedFlag = true;
@@ -1797,34 +1831,14 @@ static bool cableCarriesLight() {
   return carries = now;
 }
 
-// Only charging can be seen, not the cable itself, and a charger rests when the battery is full. So after charging has
-// stopped near the top, the cable counts as in for as long as the level holds; without it the light pulls the level down
-// by half a percent within minutes.
-static bool fullOnCable() {
-  constexpr uint16_t PERCENT = 256;
-  static uint16_t chargedTo = 0;
-  static uint32_t lookedAt = 0;
+// Charging: on, at once. Not charging, because the cable is out or the battery is full: off, at once. `last`: the reader
+// goes to sleep now, and nobody would turn the light off later.
+static void setSleepScreenLight(const bool last) {
+  static uint32_t chargedAt = 0;
   const bool charging = gpio.isUsbConnected();
-  if (!charging && chargedTo < 98 * PERCENT) return false;
-  if (lookedAt != 0 && millis() - lookedAt < 5000) return !charging;
-  lookedAt = std::max<uint32_t>(1, millis());
-  uint16_t level = 0;
-  if (!batteryFineLevel(level)) {
-    if (!charging) chargedTo = 0;
-    return false;
-  }
-  if (charging) {
-    chargedTo = level;
-    return false;
-  }
-  if (level + PERCENT / 2 >= chargedTo) return true;
-  LOG_INF("LINK", "Full, and the cable is gone");
-  chargedTo = 0;
-  return false;
-}
-
-static void setSleepScreenLight() {
+  if (charging) chargedAt = millis();
   if (!sleepLightReady) {
+    if (!charging) return;
     Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, false);
     sleepLightReady = true;
   }
@@ -1833,7 +1847,9 @@ static void setSleepScreenLight() {
   // itself stays, and a full start puts it back. This is asked again and again, so whatever turns the light off or
   // down is put right within a moment.
   constexpr uint8_t FULL = 100;
-  const bool on = (gpio.isUsbConnected() || fullOnCable() || computerOnCable()) && sleepLightWhenConnected() && cableCarriesLight();
+  constexpr uint32_t STEADY_MS = 60;  // a shaky plug does not make it flicker
+  const bool still = Frontlight.isOn() && !last && millis() - chargedAt < STEADY_MS;
+  const bool on = (charging || still) && !last && sleepLightWhenConnected() && cableCarriesLight();
   if (on && Frontlight.brightness() != FULL) Frontlight.setBrightness(FULL);
   if (on != Frontlight.isOn()) {
     Frontlight.setOn(on);
@@ -1846,13 +1862,13 @@ static void stayOnCable() {
   updateIsGood();
   const auto pressed = [] {
     gpio.update();
+    setSleepScreenLight();  // also while it sends its signal
     return gpio.isPressed(HalGPIO::BTN_POWER);
   };
   uint32_t signalAt = millis(), joinAt = millis(), seenAt = millis();
   size_t next = 0;
   while (gpio.isUsbConnected() || millis() - seenAt < 10000) {
-    if (computerOnCable() || gpio.isUsbConnected() || fullOnCable()) seenAt = millis();
-    setSleepScreenLight();
+    if (computerOnCable() || gpio.isUsbConnected()) seenAt = millis();
     if (pressed() || wantFullStart) restartNow(true);
     if (wantRestart) restartNow(false);
     wantSleep = false;  // it is as asleep as it gets here
@@ -1877,12 +1893,13 @@ static void stayOnCable() {
     resetTaskWatchdogIfSubscribed();
     delay(clientFd >= 0 ? 1 : 15);
   }
-  setSleepScreenLight();
-  LOG_INF("LINK", "The computer is gone");
+  LOG_INF("LINK", "The cable is out, or the battery is full");
 }
 
 void nap() {
   napping = true;
+  if (falseCharges != 0) LOG_ERR("LINK", "The charge signal woke it %u times for nothing", falseCharges);
+  falseCharges = 0;
   LOG_INF("LINK", "Nap: looking for the Mac");
   const uint32_t napFrom = millis();
   uint16_t battery = 100;
@@ -1892,6 +1909,7 @@ void nap() {
 
   const auto checkButton = [] {
     gpio.update();
+    setSleepScreenLight();  // the cable can come or go while it looks for the PC
     if (gpio.isPressed(HalGPIO::BTN_POWER)) restartNow(true);
   };
 
@@ -1902,6 +1920,7 @@ void nap() {
       SETTINGS.loadFromFile();
       bookplaces::apply();  // a book may arrive, and the shelf goes by it
     }
+    if (sleepLightReady) Frontlight.setWarmth(SETTINGS.frontlightWarmth);  // it came on before the settings were read
     setSleepScreenLight();
     for (const auto& network : networks()) {
       beginJoin(network);
@@ -1934,7 +1953,6 @@ void nap() {
     ++napMisses;
   }
   if (heldStart || computerOnCable() || gpio.isUsbConnected()) stayOnCable();
-  setSleepScreenLight();
   updateIsGood();
   closeSockets();
   WiFi.disconnect(true);
@@ -1944,11 +1962,15 @@ void nap() {
   batterylog::background(batterylog::User::PcLink, gpio.isUsbConnected(), 0, low ? 0 : millis() - napFrom);
   batterylog::save();
   if (!cardMissing) Storage.prepareForDeepSleep();
+  setSleepScreenLight(true);
   armNapTimer();
   powerManager.startDeepSleep(gpio);
 }
 
-void setCardMissing(const bool missing) { cardMissing = missing; }
+void setCardMissing(const bool missing) {
+  cardMissing = missing;
+  cardLooked = true;
+}
 
 void tick(GfxRenderer& renderer, MappedInputManager& mapped) {
   screen = &renderer;

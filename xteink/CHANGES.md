@@ -2,6 +2,11 @@
 
 The newest version is on top.
 
+## 2.1.0-ours6, build 1229.1845
+
+- Asleep, the light follows the charger at once: the charge signal (GPIO21) wakes the reader, and the light comes on before anything else. When charging stops, because the cable is out or the battery is full, it goes off within a tenth of a second. This replaces the rule below that kept it on when full.
+- If the charge signal wakes the reader for nothing three times in a row, it is ignored until the next look for the computer, so that it cannot drain the battery.
+
 ## 2.1.0-ours6, build 1229.1758
 
 - The Desk and the Bookshelf have soft edges: letters, clock digits, corners and icons use the screen's real greys, also in dark mode.
