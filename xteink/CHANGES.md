@@ -2,7 +2,7 @@
 
 The newest version is on top.
 
-## Next version, not installed yet
+## 2.1.0-ours6, build 1229.1517
 
 - Updates send only what changed, and large files are packed on the way.
 - The Desk and the Bookshelf show how much time is left in the current book, and the day it will be done.

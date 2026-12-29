@@ -131,7 +131,7 @@ std::string timeLeft(const std::string& path, const int percent, std::string& do
   struct tm day;
   localtime_r(&then, &day);
   char name[24];
-  strftime(name, sizeof(name), ahead < 7 ? "%A" : "%b %e", &day);
+  strftime(name, sizeof(name), ahead < 7 ? "%A" : "%b %-d", &day);
   doneOn = std::string("Done ") + (ahead == 0 ? "today" : ahead == 1 ? "tomorrow" : name) + " at your pace";
   return text;
 }
