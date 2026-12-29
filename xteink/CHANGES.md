@@ -2,6 +2,13 @@
 
 The newest version is on top.
 
+## Next version, build 1229.1612 (not installed yet)
+
+- Page turner: a press turns the page the moment the button goes down, not when it is let go.
+- Page turner: two quick presses (within 0.4 seconds) go to the previous page. Map Buttons shows this as "x2".
+- Presses that come while a page is being drawn are no longer lost.
+- The day a book will be done is written "Jan 5" instead of "Jan 05".
+
 ## 2.1.0-ours6, build 1229.1517
 
 - Updates send only what changed, and large files are packed on the way.

@@ -303,6 +303,11 @@ class EpubReaderActivity final : public ReaderActivity {
   void render(RenderLock&& lock) override;
 
   bool pageTurn(bool isForward) override;
+  void queueRemoteTurn(const bool forward) override {
+    if (!remoteTurnCounts(forward)) return;
+    pendingManualTurn = queueTurn(pendingManualTurn, forward);
+    pendingManualTurnTouch = false;
+  }
   bool skipPages(int amount) override;
   bool remoteShortcut(bool readerMenu) override;
   bool isAtEndOfBook() const override;

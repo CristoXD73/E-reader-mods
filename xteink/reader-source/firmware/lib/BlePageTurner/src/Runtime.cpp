@@ -261,8 +261,19 @@ bool serveReader() {
   const bool viaTable = routes(router.table);
   while (port::popRaw(raw)) {
     if (!viaTable) continue;
-    const Action a = onRawEdge(*router.table, raw.code(), raw.pressed, raw.atMs,
-                               pageActionFor(*config, raw.keycode, raw.mods), router.wait);
+    const Action legacy = pageActionFor(*config, raw.keycode, raw.mods);
+    if (const Action twice = lookupDouble(*router.table, raw.code()); twice != Action::None) {
+      if (!raw.pressed) continue;
+      const Action tap = lookup(*router.table, raw.code(), false);
+      const Moves m =
+          onDoublePress(tap != Action::None ? tap : legacy, twice, raw.code(), raw.atMs, router.last);
+      acted = act(m.first) || acted;
+      acted = act(m.second) || acted;
+      say(false, "raw %u:%u=%02X down, %u ms ago -> %s %s\n", raw.reportId, raw.byteIndex, raw.value,
+          static_cast<unsigned>(port::nowMs() - raw.atMs), actionName(m.first), actionName(m.second));
+      continue;
+    }
+    const Action a = onRawEdge(*router.table, raw.code(), raw.pressed, raw.atMs, legacy, router.wait);
     acted = act(a) || acted;  // act first, log after: the log line is not on the page's clock
     say(false, "raw %u:%u=%02X %s -> %s\n", raw.reportId, raw.byteIndex, raw.value, raw.pressed ? "down" : "up",
         actionName(a));

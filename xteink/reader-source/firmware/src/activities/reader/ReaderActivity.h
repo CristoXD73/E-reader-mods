@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "EndOfBookOptions.h"
+#include "QueuedTurns.h"
 #include "ReaderSession.h"
 #include "activities/Activity.h"
 
@@ -50,6 +51,17 @@ class ReaderActivity : public Activity {
   virtual bool handleFormatInput() { return false; }
   virtual bool pageTurn(bool isForward) = 0;
   virtual bool skipPages(int amount) { return pageTurn(amount > 0); }
+  // A Bluetooth remote turns a page. Applied by loop() in the same pass, or once the panel is free.
+  int8_t pendingRemoteTurn = 0;
+  virtual void queueRemoteTurn(const bool forward) {
+    if (remoteTurnCounts(forward)) pendingRemoteTurn = queueTurn(pendingRemoteTurn, forward);
+  }
+  // False for a press on the end screen, which has no next page, and for the turn that a double
+  // press sends right after it to take that page back.
+  bool remoteTurnCounts(bool forward);
+  bool remoteNextRefused = false;
+  unsigned long remoteNextRefusedMs = 0;
+  bool applyRemoteTurns();
   // A Bluetooth remote asks for the reader menu (true) or a new clipping (false).
   virtual bool remoteShortcut(bool /*readerMenu*/) { return false; }
   virtual bool isAtEndOfBook() const = 0;

@@ -235,9 +235,38 @@ bool ReaderActivity::handleEndOfBookPageTurn(const bool prevTriggered, const boo
   return true;
 }
 
+bool ReaderActivity::remoteTurnCounts(const bool forward) {
+  if (forward) {
+    remoteNextRefused = isAtEndOfBook();
+    remoteNextRefusedMs = millis();
+    return !remoteNextRefused;
+  }
+  const bool nothingToTakeBack = remoteNextRefused && millis() - remoteNextRefusedMs <= 600;
+  remoteNextRefused = false;
+  return !nothingToTakeBack;
+}
+
+bool ReaderActivity::applyRemoteTurns() {
+  if (pendingRemoteTurn == 0 || RenderLock::peek()) return false;
+  int turns = pendingRemoteTurn;
+  pendingRemoteTurn = 0;
+  const bool forward = turns > 0;
+  bool changed = false;
+  if (!forward && isAtEndOfBook()) {
+    onReturnFromEndOfBook();
+    changed = true;
+    ++turns;
+  }
+  for (; turns != 0 && pageTurn(forward); turns += forward ? -1 : 1) changed = true;
+  notePageTurn(forward, changed);
+  if (changed) requestUpdate();
+  return true;
+}
+
 void ReaderActivity::loop() {
   rememberBookOnceRendered();
   clearEndOfBookOptionsIfNeeded();
+  if (applyRemoteTurns()) return;
   if (handleEndOfBookMenu()) return;
   if (handleFormatInput()) return;
   if (handleBackNavigation()) return;

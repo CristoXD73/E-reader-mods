@@ -61,6 +61,23 @@ TEST(BleBindingTableTest, FullTableRefusesAndGarbageIsNotValid) {
   EXPECT_FALSE(valid(makeBinding(0x030100, false, Action::NextPage))) << "a zero value is a release, not a button";
 }
 
+TEST(BleBindingTableTest, DoublePressIsAGestureOfItsOwn) {
+  RemoteTable t{};
+  ASSERT_TRUE(learn(t, Action::NextPage, 0x020001, false));
+  ASSERT_TRUE(learnDouble(t, Action::PrevPage, 0x020001));
+  EXPECT_EQ(t.bindings[1], 0x24020001u);
+  EXPECT_TRUE(valid(t.bindings[1]));
+  EXPECT_FALSE(valid(t.bindings[1] | kHoldBit)) << "never a hold and a double press in one";
+  EXPECT_EQ(lookup(t, 0x020001, false), Action::NextPage);
+  EXPECT_EQ(lookup(t, 0x020001, true), Action::None);
+  EXPECT_EQ(lookupDouble(t, 0x020001), Action::PrevPage);
+  EXPECT_EQ(lookupDouble(t, 0x020002), Action::None);
+  ASSERT_TRUE(learnDouble(t, Action::ReaderMenu, 0x020001));
+  EXPECT_EQ(t.count, 2);
+  EXPECT_EQ(lookup(t, 0x020001, false), Action::NextPage);
+  EXPECT_EQ(lookupDouble(t, 0x020001), Action::ReaderMenu);
+}
+
 TEST(BleBindingTableTest, AddressCopyIsBoundedAndTerminated) {
   for (const char* address : {"01", "01:02:03:04:05:06", "01:02:03:04:05:06extra"}) {
     RemoteTable tables[kMaxRemotes]{};

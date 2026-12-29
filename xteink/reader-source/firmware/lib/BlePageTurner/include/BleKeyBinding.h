@@ -22,6 +22,8 @@ inline constexpr uint32_t kWaitMs = 15000;
 // Held this long or more is a "hold". A host whose own buttons skip chapters on a
 // hold should use the same number and pin it with a static_assert.
 inline constexpr uint32_t kHoldMs = 700;
+// A second press this soon after the first (from press to press) makes the two a double press.
+inline constexpr uint32_t kDoubleMs = 400;
 
 // Stored by value in settings.json (bits 28-31 of a slot): new actions go last, and the
 // numbers never change (a test pins them). The four moves are the remote's own;
@@ -40,11 +42,12 @@ enum class Action : uint8_t {
 
 // One slot: bits 0-23 the button code (value | byte index << 8 | report id << 16),
 // bit 24 "hold", bit 25 "any report id" (built-in defaults only, since that remote's
-// report id has not been measured), bits 28-31 the action.
+// report id has not been measured), bit 26 "double press", bits 28-31 the action.
 using Binding = uint32_t;
 inline constexpr uint32_t kCodeMask = 0x00FFFFFFu;
 inline constexpr uint32_t kHoldBit = 1u << 24;
 inline constexpr uint32_t kAnyReportBit = 1u << 25;
+inline constexpr uint32_t kDoubleBit = 1u << 26;
 inline constexpr uint8_t kActionShift = 28;
 
 inline constexpr uint8_t kMaxBindings = 8;  // 4 buttons x tap/hold
@@ -65,12 +68,13 @@ constexpr Action actionOf(const Binding b) { return static_cast<Action>(b >> kAc
 // in range, a non-zero value, no unknown bit. Garbage is dropped rather than turned
 // into a button that does something odd.
 constexpr bool valid(const Binding b) {
-  return (b & ~(kCodeMask | kHoldBit | kAnyReportBit | 0xF0000000u)) == 0 && (b & 0xFFu) != 0 &&
+  return (b & ~(kCodeMask | kHoldBit | kAnyReportBit | kDoubleBit | 0xF0000000u)) == 0 && (b & 0xFFu) != 0 &&
+         (b & (kHoldBit | kDoubleBit)) != (kHoldBit | kDoubleBit) &&
          actionOf(b) != Action::None && static_cast<uint8_t>(actionOf(b)) <= static_cast<uint8_t>(Action::Back);
 }
 
 constexpr bool matches(const Binding b, const uint32_t code, const bool hold) {
-  const uint32_t mask = (b & kAnyReportBit) ? 0x0100FFFFu : 0x01FFFFFFu;
+  const uint32_t mask = (b & kAnyReportBit) ? 0x0500FFFFu : 0x05FFFFFFu;
   return ((b ^ (code | (hold ? kHoldBit : 0u))) & mask) == 0;
 }
 
@@ -78,6 +82,16 @@ constexpr bool matches(const Binding b, const uint32_t code, const bool hold) {
 inline Action lookup(const RemoteTable& t, const uint32_t code, const bool hold) {
   for (uint8_t i = 0; i < t.count; ++i) {
     if (matches(t.bindings[i], code, hold)) return actionOf(t.bindings[i]);
+  }
+  return Action::None;
+}
+
+// What a double press of this button does; None when it has no double slot.
+inline Action lookupDouble(const RemoteTable& t, const uint32_t code) {
+  for (uint8_t i = 0; i < t.count; ++i) {
+    if ((t.bindings[i] & kDoubleBit) != 0 && matches(t.bindings[i] & ~kDoubleBit, code, false)) {
+      return actionOf(t.bindings[i]);
+    }
   }
   return Action::None;
 }
@@ -199,6 +213,22 @@ inline bool learn(RemoteTable& t, const Action action, const uint32_t code, cons
   return true;
 }
 
+// Store a double press. It takes the place of a hold on the same button: with a double slot the
+// button acts on the press, so a hold could only follow a page that has turned already.
+inline bool learnDouble(RemoteTable& t, const Action action, const uint32_t code) {
+  clearAction(t, action);
+  uint8_t kept = 0;
+  for (uint8_t i = 0; i < t.count; ++i) {
+    const Binding b = t.bindings[i];
+    if (!matches(b, code, true) && !matches(b & ~kDoubleBit, code, false)) t.bindings[kept++] = b;
+    else if (matches(b, code, false)) t.bindings[kept++] = b;  // its single press stays
+  }
+  t.count = kept;
+  if (t.count >= kMaxBindings) return false;
+  t.bindings[t.count++] = makeBinding(code, false, action) | kDoubleBit;
+  return true;
+}
+
 // --- Decision for each raw edge ------------------------------------------------
 
 // A press still waiting to become a tap or a hold. Only for a button WITH a hold slot.
@@ -232,6 +262,35 @@ inline Action onRawEdge(const RemoteTable& t, const uint32_t code, const bool pr
   return atMs - w.atMs < kHoldMs ? w.tap : w.hold;
 }
 
+// The press before, for a button with a double slot.
+struct DoublePress {
+  uint32_t code = 0;
+  uint32_t atMs = 0;
+  bool armed = false;
+};
+
+// Up to two moves for one press.
+struct Moves {
+  Action first = Action::None;
+  Action second = Action::None;
+};
+
+constexpr Action oppositePage(const Action a) {
+  return a == Action::NextPage ? Action::PrevPage : a == Action::PrevPage ? Action::NextPage : Action::None;
+}
+
+// A press of a button that has a double slot. The first press acts at once, without waiting to see
+// whether another follows; the second takes that page turn back and then does its own action.
+inline Moves onDoublePress(const Action single, const Action twice, const uint32_t code, const uint32_t atMs,
+                           DoublePress& last) {
+  if (last.armed && last.code == code && atMs - last.atMs <= kDoubleMs) {
+    last.armed = false;  // a third press starts anew
+    return {oppositePage(single), twice};
+  }
+  last = DoublePress{code, atMs, true};
+  return {single, Action::None};
+}
+
 // Called every pass: a waiting button still down after kHoldMs is a hold, acted on
 // now without waiting for the release.
 inline Action pollHold(HoldWait& w, const uint32_t nowMs) {
@@ -247,6 +306,7 @@ struct Router {
   bool chosen = false;
   bool linked = false;
   HoldWait wait;
+  DoublePress last;
 
   void follow(const bool isLinked) {
     if (isLinked == linked) return;

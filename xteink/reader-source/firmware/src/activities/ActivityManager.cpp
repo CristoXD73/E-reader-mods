@@ -514,11 +514,15 @@ bool ActivityManager::remoteTurn(const bool forward, const bool chapter) {
   if (!reader || reader->inputOverPage()) {
     return !chapter && remoteClick(forward ? RemoteButton::Next : RemoteButton::Previous);
   }
+  if (!chapter) {
+    reader->queueRemoteTurn(forward);
+    return true;
+  }
   if (!remoteTurnAccepted(reader->pageRendered.load(std::memory_order_acquire), RenderLock::peek(),
                           reader->inputOverPage())) {
     return false;
   }
-  const bool turned = chapter ? reader->skipPages(forward ? 1 : -1) : reader->pageTurn(forward);
+  const bool turned = reader->skipPages(forward ? 1 : -1);
   if (turned) requestUpdate();
   return turned;
 }

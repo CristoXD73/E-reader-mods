@@ -35,7 +35,8 @@ class BleSettingsActivity final : public UiListActivity {
   // Button mapping reads the linked remote's button edges and stores them in its table.
   void startLearning(int index);
   void stepLearning();
-  void keepLearned(bool hold);
+  void keepLearned(bool hold, bool twice = false);
+  bool learnTapped = false;  // pressed and let go once: a second press makes it a double press
   void onRowLongPress(int index) override;
   void clearMapping(int index);
 

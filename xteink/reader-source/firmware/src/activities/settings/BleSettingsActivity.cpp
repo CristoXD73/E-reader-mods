@@ -187,6 +187,9 @@ void BleSettingsActivity::refresh() {
           if (binding & bleturner::kHoldBit) {
             const size_t used = strlen(mappingValues[i]);
             snprintf(mappingValues[i] + used, sizeof(mappingValues[i]) - used, " %s", tr(STR_BT_HOLD));
+          } else if (binding & bleturner::kDoubleBit) {
+            const size_t used = strlen(mappingValues[i]);
+            snprintf(mappingValues[i] + used, sizeof(mappingValues[i]) - used, " x2");
           }
           row.value = mappingValues[i];
         } else {
@@ -268,6 +271,7 @@ void BleSettingsActivity::startLearning(const int index) {
   const auto peer = bleturner::linked();
   strncpy(learnAddr, peer.addr, sizeof(learnAddr) - 1);
   learnCode = 0;
+  learnTapped = false;
   learnSinceMs = millis();
   learnNote = nullptr;
 }
@@ -284,7 +288,10 @@ void BleSettingsActivity::stepLearning() {
   const auto action = learnAction;
   bleturner::Event ev;
   while (learnAction == action && bleturner::pollEvent(ev)) {
-    if (ev.pressed) {
+    if (ev.pressed && learnTapped && ev.code == learnCode && ev.atMs - learnPressMs <= bleturner::kDoubleMs) {
+      keepLearned(false, true);
+    } else if (ev.pressed) {
+      learnTapped = false;
       learnCode = ev.code;
       learnPressMs = ev.atMs;
       learnSinceMs = millis();
@@ -293,13 +300,18 @@ void BleSettingsActivity::stepLearning() {
         learnCode = 0;  // the remote idling on a non-zero byte, not a button
       } else {
         // A button held past the reader's hold threshold is mapped as a hold, apart from its tap.
-        keepLearned(ev.atMs - learnPressMs >= bleturner::kHoldMs);
+        if (ev.atMs - learnPressMs >= bleturner::kHoldMs) {
+          keepLearned(true);
+        } else {
+          learnTapped = true;  // a second press may follow
+          learnSinceMs = millis();
+        }
       }
     }
   }
   if (learnAction == action) {
     // Allow the full learning window for a hold before falling back to a no-release tap.
-    if (learnCode != 0 && millis() - learnSinceMs >= bleturner::kWaitMs) {
+    if (learnCode != 0 && millis() - learnSinceMs >= (learnTapped ? bleturner::kDoubleMs : bleturner::kWaitMs)) {
       keepLearned(false);
     } else if (learnCode == 0 && millis() - learnSinceMs >= bleturner::kWaitMs) {
       learnAction = bleturner::Action::None;
@@ -312,7 +324,7 @@ void BleSettingsActivity::stepLearning() {
   }
 }
 
-void BleSettingsActivity::keepLearned(const bool hold) {
+void BleSettingsActivity::keepLearned(const bool hold, const bool twice) {
   // Preserve the remote's other bindings when changing the selected action.
   const auto peer = bleturner::linked();
   if (!bleturner::status().connected || strcmp(peer.addr, learnAddr) != 0) {
@@ -322,7 +334,8 @@ void BleSettingsActivity::keepLearned(const bool hold) {
   }
   bleturner::RemoteTable* table =
       bleturner::editableTable(SETTINGS.ble.remotes, SETTINGS.ble.remoteCount, peer.addr, peer.name);
-  if (table == nullptr || !bleturner::learn(*table, learnAction, learnCode, hold)) {
+  if (table == nullptr || !(twice ? bleturner::learnDouble(*table, learnAction, learnCode)
+                                  : bleturner::learn(*table, learnAction, learnCode, hold))) {
     learnAction = bleturner::Action::None;
     learnNote = tr(STR_BT_KEYS_NOT_SAVED);
     return;

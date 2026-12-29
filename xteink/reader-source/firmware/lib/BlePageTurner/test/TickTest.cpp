@@ -566,6 +566,71 @@ TEST_F(TickTest, HoldSlotTapActsOnReleaseHoldAtTheThreshold) {
   EXPECT_EQ(host().delivered.size(), 2u) << "the release after a hold does nothing";
 }
 
+// A clicker whose buttons all send one code: the page turns on the press; a second press soon after
+// takes that turn back and goes one page back.
+TEST_F(TickTest, DoublePressActsOnThePressAndTheSecondOneGoesBack) {
+  running();
+  link("AB Shutter3");
+  auto* t = bleturner::editableTable(config.remotes, config.remoteCount, "7d:de:5c:bd:ae:ca", "AB Shutter3");
+  ASSERT_TRUE(t && bleturner::learn(*t, Action::NextPage, 0x020001, false) &&
+              bleturner::learn(*t, Action::Back, 0x020001, true) &&
+              bleturner::learnDouble(*t, Action::PrevPage, 0x020001));
+  EXPECT_EQ(t->count, 2) << "the double press replaces the hold";
+  pass(fake::reading());
+  const std::vector<Action> once{Action::NextPage};
+  const std::vector<Action> twice{Action::NextPage, Action::PrevPage, Action::PrevPage};
+  edge(0x020001, true);
+  EXPECT_TRUE(pass(fake::reading()));
+  EXPECT_EQ(host().delivered, once) << "at once, before the release";
+  radio().now += 120;
+  edge(0x020001, false);
+  pass(fake::reading());
+  EXPECT_EQ(host().delivered, once);
+  radio().now += bleturner::kDoubleMs - 120;
+  edge(0x020001, true);
+  pass(fake::reading());
+  EXPECT_EQ(host().delivered, twice);
+  radio().now += 100;
+  edge(0x020001, false);
+  edge(0x020001, true);
+  pass(fake::reading());
+  EXPECT_EQ(host().delivered.size(), 4u) << "a third press is a new single one";
+  EXPECT_EQ(host().delivered.back(), Action::NextPage);
+  edge(0x020001, false);
+  radio().now += bleturner::kDoubleMs + 1;
+  host().delivered.clear();
+  edge(0x020001, true);
+  pass(fake::reading());
+  EXPECT_EQ(host().delivered, once) << "too late for a double press";
+  radio().now += 5000;
+  pass(fake::reading());
+  EXPECT_EQ(host().delivered, once) << "holding it does nothing more";
+}
+
+// Both presses arrive in one pass, after a busy moment: their own times decide.
+TEST_F(TickTest, DoublePressIsTimedByThePressesNotByTheLoop) {
+  running();
+  link("AB Shutter3");
+  auto* t = bleturner::editableTable(config.remotes, config.remoteCount, "7d:de:5c:bd:ae:ca", "AB Shutter3");
+  ASSERT_TRUE(t && bleturner::learn(*t, Action::NextPage, 0x020001, false) &&
+              bleturner::learnDouble(*t, Action::PrevPage, 0x020001));
+  pass(fake::reading());
+  for (const uint32_t gap : {250u, 900u}) {
+    host().delivered.clear();
+    edge(0x020001, true);
+    radio().now += 100;
+    edge(0x020001, false);
+    radio().now += gap - 100;
+    edge(0x020001, true);
+    radio().now += 100;
+    edge(0x020001, false);
+    radio().now += 3000;
+    pass(fake::reading());
+    EXPECT_EQ(host().delivered.size(), gap == 250u ? 3u : 2u);
+    EXPECT_EQ(host().delivered.back(), gap == 250u ? Action::PrevPage : Action::NextPage);
+  }
+}
+
 TEST_F(TickTest, ShortcutsCountAsActivityWhateverTheBookSays) {
   running();
   link("Some Remote");

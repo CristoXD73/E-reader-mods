@@ -1121,6 +1121,14 @@ void EpubReaderActivity::loop() {
     const int carried = isAtEndOfBook() ? 0 : queuedTurnsToCarry(queued, held, !section);
     return static_cast<int8_t>(forward ? carried : -carried);
   };
+  if (pendingManualTurn < 0 && isAtEndOfBook() && !RenderLock::peek()) {
+    // A remote goes back from the end page: its last page first, the other turns once that has loaded.
+    onReturnFromEndOfBook();
+    ++pendingManualTurn;
+    lastPageTurnTime = millis();
+    requestUpdate();
+    return;
+  }
   if (pendingManualTurn != 0 && !turnGuardActive) {
     RenderLock lock(RenderLock::Mode::Try);
     turnGuardActive = !lock.ownsLock();
