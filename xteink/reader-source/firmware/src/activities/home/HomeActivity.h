@@ -8,6 +8,7 @@
 #include "activities/Activity.h"
 #include "components/CoverGridHomeUi.h"
 #include "components/OptionPopup.h"
+#include "manga/MangaWorker.h"
 #include "util/ButtonNavigator.h"
 
 struct Rect;
@@ -47,6 +48,13 @@ class HomeActivity final : public Activity {
   const HomeMenuItem initialMenuItem;
   const bool cleanInitialRefresh;
   const bool startOnShelf;
+  // Looks up the author of one book of the shelf that was not looked up yet, when there is a network.
+  void checkAuthors();
+  struct AuthorAnswer {
+    std::string path, was, right;
+  };
+  std::shared_ptr<AuthorAnswer> authorAnswer;
+  manga::worker::TicketPtr authorTicket;
   uint32_t arrivals = 0;  // RecentBooksStore::arrivals() when the shelf was filled
 
   // Convert HomeMenuItem to menu index (used in onEnter)

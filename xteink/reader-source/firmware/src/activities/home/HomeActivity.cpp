@@ -1,4 +1,8 @@
 #include "HomeActivity.h"
+#include "util/CoverSearch.h"
+#include "util/BookPace.h"
+#include "util/BookAuthors.h"
+#include "FinishedActivity.h"
 
 #include <Bitmap.h>
 #include <Epub.h>
@@ -60,6 +64,8 @@ void HomeActivity::loadRecentBooks(int maxBooks) {
     if (RecentBooksStore::isMissing(book)) {
       continue;
     }
+    // Read to the end: it is on the page of the finished ones.
+    if (const auto* pace = bookpace::find(book.path); coverGridUi && pace && pace->finished()) continue;
 
     recentBooks.push_back(book);
   }
@@ -186,6 +192,43 @@ void HomeActivity::coverChanged(const RecentBook& changed) {
   recentsLoaded = false;
 }
 
+void HomeActivity::checkAuthors() {
+  if (authorTicket) {
+    if (!authorTicket->done) return;
+    const bool good = authorTicket->good;
+    authorTicket.reset();
+    if (!good) return;  // no answer: another time
+    const auto answer = std::move(authorAnswer);
+    bookauthors::remember(answer->path, answer->was, answer->right);
+    if (answer->right.empty()) return;
+    RenderLock lock;
+    for (auto& book : recentBooks) {
+      if (book.path != answer->path) continue;
+      book.author = answer->right;
+      RECENT_BOOKS.updateBook(book.path, book.title, book.author, book.coverBmpPath);
+    }
+    lock.unlock();
+    requestUpdate();
+    return;
+  }
+  static uint32_t lookedAt = 0;  // not more often than every ten seconds
+  if (!firstRenderDone || millis() - lookedAt < 10000) return;
+  lookedAt = millis();
+  if (!manga::worker::online()) return;
+  static std::vector<std::string> asked;  // once each time the reader is on, answered or not
+  for (const auto& book : recentBooks) {
+    if (book.author.empty() || !FsHelpers::hasReflowableBookExtension(book.path) ||
+        std::find(asked.begin(), asked.end(), book.path) != asked.end() || bookauthors::checked(book.path, book.author))
+      continue;
+    asked.push_back(book.path);
+    authorAnswer = std::make_shared<AuthorAnswer>(AuthorAnswer{book.path, book.author, ""});
+    authorTicket = manga::worker::ask([title = book.title, answer = authorAnswer](manga::worker::Ticket& ticket) {
+      return coversearch::rightAuthor(title, answer->was, answer->right, ticket.stop);
+    });
+    return;
+  }
+}
+
 void HomeActivity::showPage() {
   const bool small = onlySmall.exchange(false);
   if (small && inGreys) {
@@ -308,7 +351,7 @@ void HomeActivity::onEnter() {
   hasContinueReading = !recentBooks.empty();
   if (coverGridUi) {
     // The shelf holds what its owner opened or sent to the reader, and nothing else; only an empty one is filled from the card.
-    if (recentBooks.empty()) fillCoverGridFromLibrary();
+    if (RECENT_BOOKS.getBooks().empty()) fillCoverGridFromLibrary();
     resolveGridCoverPaths();
     const HomeMenuItem slot = slotItem();
     coverGridUi->startOn(!startOnShelf);
@@ -332,6 +375,7 @@ void HomeActivity::onEnter() {
 void HomeActivity::onExit() {
   Activity::onExit();
 
+  if (authorTicket) authorTicket->stop = true;
   greycovers::clear();
   coverGridUi.reset();
 
@@ -383,6 +427,7 @@ void HomeActivity::loop() {
     activityManager.goHome();
     return;
   }
+  if (coverGridUi) checkAuthors();
   const int menuCount = getMenuItemCount();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
@@ -476,6 +521,11 @@ void HomeActivity::loop() {
     }
     if (touched == CoverGridHomeUi::GO_CARDS) {
       startActivityForResult(std::make_unique<CardsActivity>(renderer, mappedInput),
+                             [this](const ActivityResult&) { requestUpdate(); });
+      return;
+    }
+    if (touched == CoverGridHomeUi::GO_FINISHED) {
+      startActivityForResult(std::make_unique<FinishedActivity>(renderer, mappedInput),
                              [this](const ActivityResult&) { requestUpdate(); });
       return;
     }

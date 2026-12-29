@@ -46,6 +46,25 @@ void clearBookCache(const std::string& path) {
   LOG_DBG("BookCache", "Done checking metadata cache for: %s", path.c_str());
 }
 
+void clearReplacedBook(const std::string& path) {
+  const std::string cachePath = getBookCachePath(path);
+  if (cachePath.empty()) return;
+  const std::string place = cachePath + "/progress.bin";
+  uint8_t data[16];
+  int size = 0;
+  {
+    HalFile file;
+    if (Storage.exists(place.c_str()) && Storage.openFileForRead("BookCache", place, file) && file.size() <= sizeof(data))
+      size = file.read(data, file.size());
+  }
+  clearBookCache(path);
+  if (size <= 0) return;
+  HalFile file;
+  if (!Storage.ensureDirectoryExists(cachePath.c_str()) || !Storage.openFileForWrite("BookCache", place, file) ||
+      file.write(data, size) != static_cast<size_t>(size))
+    LOG_ERR("BookCache", "The reading place could not be kept: %s", path.c_str());
+}
+
 void sleepImageChanged(const char* path) {
   while (path[0] == '/' && path[1] == '/') ++path;
   // FAT names are case-insensitive.

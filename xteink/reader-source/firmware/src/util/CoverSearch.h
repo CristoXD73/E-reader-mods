@@ -24,6 +24,10 @@ std::vector<Found> own(const std::string& bookPath);
 using More = std::function<void(std::vector<Found>&&)>;
 bool find(const std::string& title, const std::string& author, const More& more, const std::atomic<bool>& stop);
 
+// Asks the Open Library who wrote the book. right stays empty unless it is sure that author is wrong: the title is exactly
+// this one, nobody of that name wrote such a book, and one person with the same last name did. False: no answer.
+bool rightAuthor(const std::string& title, const std::string& author, std::string& right, const std::atomic<bool>& stop);
+
 // While there is one, small pieces of memory are taken from the large memory too. The certificates of the collections are
 // checked with numbers that take tens of KB in small pieces, and every connection has some: in the small memory, 3 KB
 // were left.

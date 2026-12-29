@@ -252,6 +252,45 @@ bool find(const std::string& title, const std::string& author, const More& more,
   return answered;
 }
 
+bool rightAuthor(const std::string& title, const std::string& author, std::string& right, const std::atomic<bool>& stop) {
+  right.clear();
+  const std::string name = mainTitle(title), who = plain(author);
+  const size_t space = who.rfind(' ');
+  // Several authors, or a name of one word: nothing to be sure about.
+  if (name.empty() || space == std::string::npos || author.find_first_of(";&,") != std::string::npos) return true;
+  const std::string last = who.substr(space + 1);
+  const auto lastOf = [](const std::string& n) { return n.substr(n.rfind(' ') + 1); };
+  // "J R R Tolkien" and "Philip K Dick" are the same people as "John Ronald Reuel Tolkien" and "Philip Dick".
+  const auto same = [](const std::string& a, const std::string& b) {
+    const std::string x = a.substr(0, a.find(' ')), y = b.substr(0, b.find(' '));
+    return x == y || (x[0] == y[0] && (x.size() == 1 || y.size() == 1));
+  };
+  const WifiPowerSaveGuard awake;
+  const Room room;
+  JsonDocument doc(manga::BigJson::instance());
+  if (!getJson("https://openlibrary.org/search.json?fields=title,author_name,edition_count&limit=50&title=" +
+                   pluginhttp::urlEncodeQuery(name) + "&author=" + pluginhttp::urlEncodeQuery(last), doc, stop))
+    return false;
+  std::string found, foundPlain;
+  for (const JsonObjectConst book : doc["docs"].as<JsonArrayConst>()) {
+    if (mainTitle(book["title"] | "") != name) continue;
+    for (const JsonVariantConst person : book["author_name"].as<JsonArrayConst>()) {
+      const std::string shown = person | "", other = plain(shown);
+      if (other.find(' ') == std::string::npos || lastOf(other) != last) continue;
+      if (same(other, who)) return true;  // it is right as it is
+      if ((book["edition_count"] | 0) < 2) continue;
+      if (!found.empty() && !same(other, foundPlain)) return true;  // two of them: not sure
+      if (found.empty()) {
+        found = shown;
+        foundPlain = other;
+      }
+    }
+  }
+  right = found;
+  LOG_INF("COVER", "Author of %s: %s", name.c_str(), right.empty() ? "kept" : right.c_str());
+  return true;
+}
+
 namespace {
 std::mutex roomGuard;
 int rooms = 0;

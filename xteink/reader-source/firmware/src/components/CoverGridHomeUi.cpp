@@ -26,6 +26,7 @@
 #include "icons/wordle.h"
 #include "icons/words.h"
 #include "fontIds.h"
+#include "util/BookPace.h"
 #include "util/BookProgress.h"
 #include "util/ReadingDays.h"
 #include "util/SunTimes.h"
@@ -69,7 +70,11 @@ void CoverGridHomeUi::begin(const std::vector<RecentBook>& recent, const SlotTab
   for (size_t i = 0; i < books->size() && i < bookProgress.size(); ++i)
     bookProgress[i] = static_cast<int8_t>(loadBookProgressCached((*books)[i].path));
   progress = hasContinueReading && !books->empty() ? bookProgress[0] : -1;
-  if (progress >= 0) snprintf(progressText, sizeof(progressText), "%d%%", progress);
+  doneText.clear();
+  if (progress >= 0) {
+    const std::string left = bookpace::timeLeft(books->front().path, progress, doneText);
+    snprintf(progressText, sizeof(progressText), left.empty() ? "%d%%" : "%d%%, %s", progress, left.c_str());
+  }
 }
 
 void CoverGridHomeUi::refreshCoverPaths() {
@@ -355,6 +360,7 @@ void CoverGridHomeUi::drawShelfHeading(UiScreen& screen) {
   };
   place("Desk", desk, GO_DESK);
   place("Bookshelf", !desk, GO_SHELF);
+  place("Finished", false, GO_FINISHED);
 }
 
 // The page the reader's first software opened with: a big clock, the current book, how much was
@@ -461,13 +467,14 @@ void CoverGridHomeUi::drawDeskBook(UiScreen& screen, const fui::Rect rect) {
   if (!book.author.empty())
     target.text(fui::Rect{x, static_cast<int16_t>(cover.y + (twoLines ? 2 : 1) * titleLine + 4), width, smallLine},
                 book.author.c_str(), small);
-  char text[24];
-  if (progress >= 0)
-    snprintf(text, sizeof(text), "Read: %d%%", progress);
-  else
-    snprintf(text, sizeof(text), "Not started");
   const auto barY = static_cast<int16_t>(cover.bottom() - 6);
-  target.text(fui::Rect{x, static_cast<int16_t>(barY - smallLine - 6), width, smallLine}, text, small);
+  const auto textBottom = static_cast<int16_t>(cover.y + (twoLines ? 2 : 1) * titleLine + 4 + (book.author.empty() ? 0 : smallLine));
+  // The day goes when a long title needs the room.
+  const bool withDay = !doneText.empty() && barY - 2 * smallLine - 6 >= textBottom;
+  auto lineY = static_cast<int16_t>(barY - (withDay ? 2 : 1) * smallLine - 6);
+  target.text(fui::Rect{x, lineY, width, smallLine}, progress >= 0 ? progressText : "Not started", small);
+  if (withDay)
+    target.text(fui::Rect{x, static_cast<int16_t>(lineY + smallLine), width, smallLine}, doneText.c_str(), small);
   target.fill(fui::Rect{x, barY, width, 5}, fui::Paint::dither(fui::Color::LightGray));
   const auto done = static_cast<int16_t>(width * std::max(0, progress) / 100);
   if (done > 0) target.fill(fui::Rect{x, barY, done, 5}, fui::Paint::solid(fui::Color::Black));

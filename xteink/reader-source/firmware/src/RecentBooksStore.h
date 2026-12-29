@@ -19,6 +19,11 @@ class RecentBooksStore : public PersistableStore<RecentBooksStore> {
  private:
   std::vector<RecentBook> recentBooks;
   uint32_t arrived = 0;
+  bool loaded = false;
+
+  // A sleeping reader takes files without having read the list. Changing it then would write an all but empty one over
+  // the owner's shelf (2026-12-29), so every change asks this first.
+  void ensureLoaded();
 
   RecentBooksStore() = default;
   ~RecentBooksStore() = default;

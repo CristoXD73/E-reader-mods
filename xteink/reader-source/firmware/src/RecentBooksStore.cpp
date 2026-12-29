@@ -10,6 +10,8 @@
 
 #include <algorithm>
 
+#include "util/BookAuthors.h"
+
 void RecentBooksStore::toJson(JsonDocument& doc) const {
   JsonArray arr = doc["books"].to<JsonArray>();
   for (const auto& book : recentBooks) {
@@ -21,7 +23,14 @@ void RecentBooksStore::toJson(JsonDocument& doc) const {
   }
 }
 
+void RecentBooksStore::ensureLoaded() {
+  if (loaded) return;
+  loadFromFile();
+  loaded = true;  // also without a file: there is no list yet
+}
+
 bool RecentBooksStore::fromJson(JsonVariantConst doc) {
+  loaded = true;
   // Tolerate a missing/invalid 'books' key (treat as empty list); only a
   // JSON parse error is fatal. A null JsonArray iterates zero times.
   recentBooks.clear();
@@ -36,6 +45,7 @@ bool RecentBooksStore::fromJson(JsonVariantConst doc) {
     book.author = obj["author"] | "";
     book.coverBmpPath = obj["coverBmpPath"] | "";
     library::tidyTitle(book.title, book.author);
+    bookauthors::fix(book.path, book.author);
     recentBooks.push_back(book);
   }
 
@@ -46,8 +56,10 @@ bool RecentBooksStore::fromJson(JsonVariantConst doc) {
 void RecentBooksStore::addBook(const std::string& path, const std::string& ownTitle, const std::string& ownAuthor,
                                const std::string& coverBmpPath) {
   if (!library::isLibraryBookFile(path)) return;  // it opens like a book, but it is none (docs/book-places.md)
+  ensureLoaded();
   std::string title = ownTitle, author = ownAuthor;
   library::tidyTitle(title, author);
+  bookauthors::fix(path, author);
   // Drop stale entries first so a new add can't evict a valid book in their stead.
   pruneMissing();
 
@@ -74,6 +86,7 @@ void RecentBooksStore::addBook(const std::string& path, const std::string& ownTi
 
 void RecentBooksStore::addArrived(const std::string& path) {
   if (!library::isLibraryBookFile(path) || !Storage.exists(path.c_str())) return;
+  ensureLoaded();
   if (std::any_of(recentBooks.begin(), recentBooks.end(), [&](const RecentBook& book) { return book.path == path; })) return;
   std::string name = path.substr(path.rfind('/') + 1);
   name.resize(std::min(name.size(), name.rfind('.')));
@@ -81,6 +94,7 @@ void RecentBooksStore::addArrived(const std::string& path) {
   if (FsHelpers::hasEpubExtension(path)) Epub(path, "/.crosspoint").loadMetadata(title, author);
   if (title.empty()) title = name;
   library::tidyTitle(title, author);
+  bookauthors::fix(path, author);
   recentBooks.insert(recentBooks.begin() + (recentBooks.empty() ? 0 : 1), {path, title, author, ""});
   if (recentBooks.size() > MAX_RECENT_BOOKS) recentBooks.resize(MAX_RECENT_BOOKS);
   ++arrived;
@@ -89,6 +103,7 @@ void RecentBooksStore::addArrived(const std::string& path) {
 
 void RecentBooksStore::updateBook(const std::string& path, const std::string& title, const std::string& author,
                                   const std::string& coverBmpPath) {
+  ensureLoaded();
   auto it =
       std::find_if(recentBooks.begin(), recentBooks.end(), [&](const RecentBook& book) { return book.path == path; });
   if (it != recentBooks.end()) {
@@ -96,12 +111,14 @@ void RecentBooksStore::updateBook(const std::string& path, const std::string& ti
     book.title = title;
     book.author = author;
     library::tidyTitle(book.title, book.author);
+    bookauthors::fix(path, book.author);
     book.coverBmpPath = coverBmpPath;
     saveToFile();
   }
 }
 
 bool RecentBooksStore::removeByPath(const std::string& path) {
+  ensureLoaded();
   auto it =
       std::find_if(recentBooks.begin(), recentBooks.end(), [&](const RecentBook& book) { return book.path == path; });
   if (it == recentBooks.end()) {
@@ -116,6 +133,7 @@ bool RecentBooksStore::removeByPath(const std::string& path) {
 
 void RecentBooksStore::updatePath(const std::string& oldPath, const std::string& newPath,
                                   const std::string& oldCachePath, const std::string& newCachePath) {
+  ensureLoaded();
   // The cover that was chosen for it goes along.
   if (const std::string chosen = Epub::chosenCoverPath(oldPath); Storage.exists(chosen.c_str()))
     Storage.replaceFile(chosen.c_str(), Epub::chosenCoverPath(newPath).c_str());

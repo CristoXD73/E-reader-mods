@@ -1275,7 +1275,9 @@ void loop() {
     now.wifiBusy = now.wifi && (now.linkBusy || now.mangaLoading || activityManager.preventAutoSleep());
     now.remote = SETTINGS.ble.enabled != 0 && remoteContext;
     now.charging = gpio.isUsbConnected();
+#ifndef SIMULATOR
     now.panelBusy = digitalRead(BoardConfig::ACTIVE.display.busy) == LOW;  // this panel says "busy" with LOW
+#endif
     batterylog::tick(now);
     if (batterylog::levelDue()) {
       RenderLock lock(RenderLock::Mode::Try);  // the pages ask the gauge as well

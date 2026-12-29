@@ -4,7 +4,7 @@
 
 namespace {
 constexpr uint32_t MIN_DWELL_SECONDS = 2;
-constexpr uint32_t MAX_DWELL_SECONDS = 1800;
+constexpr uint32_t MAX_DWELL_SECONDS = 180;
 }  // namespace
 
 uint16_t ReaderSession::clampProgress(const int progressBp) {

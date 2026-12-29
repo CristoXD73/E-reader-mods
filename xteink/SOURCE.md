@@ -1,10 +1,10 @@
 # Full source
 
-This is the one place for the newest code.
+This is the one place for the newest code. [How it works](DOCUMENTATION.md) explains the parts, and [What changed](CHANGES.md) lists the versions.
 
 | Folder | What it is | Version |
 |---|---|---|
-| [`reader-source/`](reader-source/) | The complete reader software | 2.1.0-ours6, build 1229.0606 |
+| [`reader-source/`](reader-source/) | The complete reader software | 2.1.0-ours6, build 1229.1517 |
 | [`iphone-app/`](iphone-app/) | Xteink Companion for iPhone | 0.1.0, build 9 |
 
 The older `firmware-changes.diff`, `freeink-sdk-changes.diff` and `link/` are kept for the simulator steps in the [README](README.md).

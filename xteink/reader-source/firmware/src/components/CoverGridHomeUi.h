@@ -27,6 +27,7 @@ class CoverGridHomeUi final : public UiAppHost {
   static constexpr int GO_CARDS = 1003;  // selectedAction(): the German card game
   static constexpr int GO_MANGA = 1004;  // selectedAction(): the manga library
   static constexpr int GO_APPS = 1006;  // selectedAction(): the apps page
+  static constexpr int GO_FINISHED = 1007;  // selectedAction(): the books that were read to the end
   static constexpr int GO_WORDLE = 1005;  // selectedAction(): the daily Wordle
 
   explicit CoverGridHomeUi(GfxRenderer& renderer);
@@ -99,7 +100,8 @@ class CoverGridHomeUi final : public UiAppHost {
   int progress = -1;
   SlotTab slotTab = SlotTab::NONE;
   bool hasContinueReading = false;
-  char progressText[12]{};
+  char progressText[48]{};  // "39%, about 2 h 10 left"
+  std::string doneText;      // "Done Thursday at your pace"
   // Component styles and interaction tables stay off the render task's stack.
   freeink::ui::BookCardProps card;
   freeink::ui::CoverGridProps grid;

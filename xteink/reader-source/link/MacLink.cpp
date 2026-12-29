@@ -43,6 +43,7 @@
 #include "LinkKey.generated.h"  // MACLINK_KEY: 32 bytes, made by xteink/link/key.py, never published
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
+#include "util/BookPlaces.h"
 #include "SdCardFontSystem.h"
 #include "WifiCredentialStore.h"
 #include "activities/ActivityManager.h"
@@ -53,6 +54,7 @@
 #include "network/ProtectedPaths.h"
 #include "util/BatteryLog.h"
 #include "util/BookCacheUtils.h"
+#include "util/Unpacker.h"
 #include "util/ButtonDent.h"
 #include "util/TaskWatchdog.h"
 #include "util/Timezones.h"
@@ -65,6 +67,7 @@
 #include "SimulatorLifecycle.h"
 #else
 #include <esp_ota_ops.h>
+#include <esp_partition.h>
 #include <soc/usb_serial_jtag_reg.h>
 #include <esp_sntp.h>
 #include <nvs.h>
@@ -494,6 +497,7 @@ bool makeParents(const std::string& path) {
 // Work on a file that can take long. The main loop does it slice by slice.
 enum class Work : uint8_t {
   Take,   // a file from the Mac, written next to its final place
+  Unpack, // it was sent small: makes the whole one out of it, next to it
   Check,  // read back from the card and compared; only then it takes the old one's place
   Hash,   // the SHA-256 of a file as the card gives it back now
   Give,   // a file to the Mac
@@ -507,6 +511,10 @@ struct Job {
   std::string sha;
   size_t size = 0;
   size_t done = 0;
+  size_t whole = 0;  // sent small: the size it has unpacked; else 0
+  bool patch = false;
+  std::unique_ptr<Unpacker> unpacker;
+  uint32_t toldAt = 0;
   bool written = true;
   int told = 0;
   mbedtls_sha256_context hash;
@@ -574,9 +582,11 @@ void arrivalMoved() {
 // Given up halfway: nothing of it stays on the card.
 void dropWork() {
   if (!job) return;
-  if (job->work == Work::Take || job->work == Work::Check) arrivalNow(Stage::Failed, 0);
+  if (job->work == Work::Take || job->work == Work::Unpack || job->work == Work::Check) arrivalNow(Stage::Failed, 0);
   job->file.close();
+  job->unpacker.reset();
   if (!job->part.empty()) Storage.remove(job->part.c_str());
+  if (job->whole > 0) Storage.remove((job->path + ".whole").c_str());
   job.reset();
 }
 
@@ -612,7 +622,7 @@ bool finishWork() {
     return reply(doc);
   }
   if (stored != job->sha) return failWork("the card gave back something else than was written");
-  if (Storage.exists(job->path.c_str())) clearBookCache(job->path);
+  if (Storage.exists(job->path.c_str())) clearReplacedBook(job->path);
   if (!Storage.replaceFile(job->part.c_str(), job->path.c_str())) return failWork("cannot put the file in its place");
   fileChanged(job->path.c_str());
   RECENT_BOOKS.addArrived(job->path);
@@ -621,8 +631,46 @@ bool finishWork() {
   return reply(doc);
 }
 
-// One piece of Check, Hash or Give.
+// The program that is running, to build the next one out of. The simulator has a file for it.
+constexpr size_t IMAGE_NAME_AT = 176;  // the 32 bytes in the image that tell one build from another
+bool readRunning(const size_t at, uint8_t* out, const size_t length) {
+#ifdef SIMULATOR
+  HalFile file;
+  return Storage.openFileForRead("LINK", "/running.bin", file) && file.seek(at) &&
+         file.read(out, length) == static_cast<int>(length);
+#else
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  return running && at <= running->size && length <= running->size - at && esp_partition_read(running, at, out, length) == ESP_OK;
+#endif
+}
+
+bool startReadingWhole() {
+  const size_t whole = job->whole > 0 ? job->whole : job->size;
+  job->work = Work::Check;
+  if (!startReading(job->part.c_str()) || job->size != whole) return failWork("the card did not keep the whole file");
+  return true;
+}
+
+bool stepUnpack() {
+  for (int i = 0; i < 4 && !job->unpacker->finished(); ++i)
+    if (!job->unpacker->step()) return failWork("that could not be unpacked");
+  resetTaskWatchdogIfSubscribed();
+  if (!job->unpacker->finished()) {
+    if (millis() - job->toldAt < 5000) return true;  // the Mac gives up on a silent reader
+    job->toldAt = millis();
+    JsonDocument doc;
+    doc["percent"] = static_cast<int>(static_cast<uint64_t>(job->unpacker->written()) * 100 / job->whole);
+    return reply(doc);
+  }
+  job->unpacker.reset();
+  Storage.remove(job->part.c_str());
+  job->part = job->path + ".whole";
+  return startReadingWhole();
+}
+
+// One piece of Unpack, Check, Hash or Give.
 bool stepWork() {
+  if (job->work == Work::Unpack) return stepUnpack();
   if (job->done < job->size) {
     const bool give = job->work == Work::Give;
     const int got = job->file.read(buffer, give ? 4096 : MAX_PAYLOAD);
@@ -690,19 +738,25 @@ bool doRead(const char* path, const Work work) {
 bool startCheck() {
   if (!job->file.close()) job->written = false;
   if (!job->written) return failWork("the card stopped writing");
-  const size_t sent = job->size;
-  job->work = Work::Check;
-  if (!startReading(job->part.c_str()) || job->size != sent) return failWork("the card did not keep the whole file");
-  return true;
+  if (job->whole == 0) return startReadingWhole();
+  job->work = Work::Unpack;
+  job->toldAt = millis();
+  job->unpacker = std::make_unique<Unpacker>();
+  return job->unpacker->begin(job->part, job->path + ".whole", job->whole, job->patch ? readRunning : Unpacker::ReadOld())
+             ? true
+             : failWork("no room to unpack that");
 }
 
-bool doPut(const std::string& path, const size_t size, const std::string& sha) {
+// packed: how many bytes come over, when it is less than the file; patch: made out of the program that is running.
+bool doPut(const std::string& path, const size_t size, const std::string& sha, const size_t packed, const bool patch) {
   if (isFolder(path.c_str())) return fail("that is a folder");
   if (!makeParents(path)) return fail("cannot make the folder");
   job = std::make_unique<Job>(Work::Take);
   job->path = path;
   job->sha = sha;
-  job->size = size;
+  job->size = packed > 0 ? packed : size;
+  job->whole = packed > 0 ? size : 0;
+  job->patch = patch;
   const std::string part = path + ".part";
   if (!Storage.openFileForWrite("LINK", part, job->file)) return failWork("the card does not take a new file");
   job->part = part;
@@ -917,6 +971,9 @@ bool doStatus() {
   doc["freeMemory"] = heap.freeBytes;
   doc["lowestMemory"] = heap.minFreeBytes;
   doc["slowest"] = slowestPass;
+  doc["packed"] = true;  // "put" takes files that were made small
+  uint8_t image[32];
+  if (readRunning(IMAGE_NAME_AT, image, sizeof(image))) doc["image"] = hex(image, sizeof(image));
   slowestPass = 0;
 #ifndef SIMULATOR
   const esp_partition_t* running = esp_ota_get_running_partition();
@@ -1006,7 +1063,7 @@ bool serve(const size_t len) {
     if (!pathAllowed(path.c_str())) return fail("that place is not allowed");
     if (what == "list") return doList(path.c_str());
     if (what == "get") return doRead(path.c_str(), Work::Give);
-    if (what == "put") return doPut(path, request["size"] | 0U, request["sha256"] | "");
+    if (what == "put") return doPut(path, request["size"] | 0U, request["sha256"] | "", request["packed"] | 0U, request["patch"] | false);
     if (what == "remove") return doRemove(path.c_str(), request["all"] | false);
     if (what == "folder") return Storage.ensureDirectoryExists(path.c_str()) ? ok() : fail("cannot make the folder");
     if (what == "update") return doUpdate(path.c_str());
@@ -1817,6 +1874,7 @@ void nap() {
     if (!cardMissing) {
       WIFI_STORE.loadFromFile();
       SETTINGS.loadFromFile();
+      bookplaces::apply();  // a book may arrive, and the shelf goes by it
     }
     setSleepScreenLight();
     for (const auto& network : networks()) {

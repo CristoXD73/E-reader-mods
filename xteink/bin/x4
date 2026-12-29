@@ -32,6 +32,9 @@ It only listens to the key in link/link.key, which never leaves this Mac and the
 import errno, hashlib, hmac, json, os, select, socket, struct, subprocess, sys, tempfile, time
 
 HOME = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path.insert(0, os.path.join(HOME, "bin"))
+import x4small
+
 KEY = os.path.join(HOME, "link", "link.key")
 LAST = os.path.join(HOME, "link", "last-address")
 PORT, MAC_PORT, CHUNK = 8135, 8136, 16384
@@ -272,14 +275,35 @@ class Reader:
         except X4Error:
             return False
 
-    def put(self, data, path):
-        link = self.connect()
-        go = link.ask("put", path=path, size=len(data), sha256=hashlib.sha256(data).hexdigest())
+    def put(self, data, path, patch=None):
+        """Sent small when the reader can unpack it; patch: the changes to the program it runs now."""
+        link, more, small = self.connect(), {}, patch
+        if small is None and len(data) >= 65536 and link.ask("status").get("packed"):
+            small = x4small.pack(data)
+        if small is not None:
+            more = {"packed": len(small), "patch": patch is not None}
+            print(f"  {len(small) / 1e6:.1f} MB instead of {len(data) / 1e6:.1f}", flush=True)
+        go = link.ask("put", path=path, size=len(data), sha256=hashlib.sha256(data).hexdigest(), **more)
         if not go.get("go"):
             raise X4Error("The reader did not start taking the file.")
-        for at in range(0, len(data), CHUNK):
-            link.send(b"D", data[at:at + CHUNK])
+        wire = data if small is None else small
+        for at in range(0, len(wire), CHUNK):
+            link.send(b"D", wire[at:at + CHUNK])
         link.answer()
+
+    def put_update(self, data, folders):
+        """Only what is new in it, if the running version is in one of the folders; else all of it."""
+        status = self.connect().ask("status")
+        old = x4small.find_image(status["image"], *folders) if status.get("packed") and status.get("image") else None
+        if old:
+            changes = x4small.patch(old, data)
+            if len(changes) < len(data) // 2 and x4small.apply(old, changes) == data:
+                try:
+                    return self.put(data, "/update.bin", changes)
+                except X4Error as e:
+                    print(f"The changes alone did not work ({e}); sending all of it.", flush=True)
+                    self.close()
+        self.put(data, "/update.bin")
 
     def get(self, path):
         parts = []
@@ -395,11 +419,16 @@ def update(reader, path):
         raise X4Error("That is not our program for the X4 Pro; the reader would lose its link to this Mac.")
     before = reader.ask("status")
     print("Sending the new version...", flush=True)
-    reader.put(data, "/update.bin")
+    kept = os.path.join(os.path.dirname(os.path.abspath(path)), "installed")
+    reader.put_update(data, [kept, os.path.dirname(kept)])
     print("Installing it...", flush=True)
     reader.ask("update", path="/update.bin")
     show_status(reader.back(lambda s: s["slot"] != before["slot"], 90))
     print("Updated.")
+    # The next update is made out of this one.
+    os.makedirs(kept, exist_ok=True)
+    with open(os.path.join(kept, x4small.image_name(data)[:16] + ".bin"), "wb") as f:
+        f.write(data)
 
 
 def main():
