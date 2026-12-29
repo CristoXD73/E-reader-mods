@@ -16,6 +16,10 @@ namespace {
 // websites away.
 constexpr char OURS[] = "/Manga/.data/sites.txt";
 constexpr char FROM_PC[] = "/Manga/.data/sites-pc.txt";
+constexpr char BOOKS_OURS[] = "/.crosspoint/booksites.txt";  // the same for websites with books
+constexpr char BOOKS_FROM_PC[] = "/.crosspoint/booksites-pc.txt";
+const char* ours(const For what) { return what == For::Books ? BOOKS_OURS : OURS; }
+const char* fromPc(const For what) { return what == For::Books ? BOOKS_FROM_PC : FROM_PC; }
 constexpr size_t MOST_HTML = 3 * 1024 * 1024;
 
 std::string readSmall(const char* path) {
@@ -37,9 +41,9 @@ void eachLine(const std::string& text, F&& f) {
 
 bool isAddress(const std::string& url) { return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0; }
 
-bool load(const std::string& url, const std::string& referer, Text& html, std::string& at, std::string& why) {
+bool load(const std::string& url, const std::string& referer, Text& html, std::string& at, std::string& why, int& status) {
   HttpDownloader::FetchOptions options;
-  int status = 0;
+  status = 0;
   options.statusOut = &status;
   options.finalUrlOut = &at;
   options.accept = "text/html,*/*;q=0.8";
@@ -59,7 +63,7 @@ bool load(const std::string& url, const std::string& referer, Text& html, std::s
   if (good && !html.empty()) return true;
   const std::string host = web::hostOf(url);
   if (status == 401 || status == 403 || status == 429 || status == 503)
-    why = host + " does not let apps in. Another website may have the same manga.";
+    why = host + " does not let apps in. Another website may have the same.";
   else if (status == 404 || status == 410)
     why = "That page is not there any more.";
   else if (status >= 400)
@@ -68,6 +72,11 @@ bool load(const std::string& url, const std::string& referer, Text& html, std::s
     why = worker::online() ? host + " does not answer." : "There is no Wi-Fi.";
   LOG_ERR("MANGA", "%s: status %d, %u bytes", host.c_str(), status, static_cast<unsigned>(html.size()));
   return false;
+}
+
+bool load(const std::string& url, const std::string& referer, Text& html, std::string& at, std::string& why) {
+  int status;
+  return load(url, referer, html, at, why, status);
 }
 
 // What stands behind the website's name in an address: it stays the same when the website moves.
@@ -99,6 +108,10 @@ bool isOneManga(const std::string& line) {
 
 }  // namespace
 
+bool fetchHtml(const std::string& url, const std::string& referer, Text& html, std::string& at, std::string& why, int& status) {
+  return load(url, referer, html, at, why, status);
+}
+
 std::vector<Site> linkedManga() {
   std::vector<Site> out;
   eachLine(readSmall(FROM_PC), [&](const std::string& line) {
@@ -109,11 +122,11 @@ std::vector<Site> linkedManga() {
   return out;
 }
 
-std::vector<Site> sites() {
+std::vector<Site> sites(const For what) {
   std::vector<Site> out;
   std::vector<std::string> gone;
-  const std::string ours = readSmall(OURS);
-  eachLine(ours, [&](const std::string& line) {
+  const std::string own = readSmall(ours(what));
+  eachLine(own, [&](const std::string& line) {
     if (line[0] == '-') gone.push_back(line.substr(1));
   });
   const auto take = [&](const std::string& line) {
@@ -123,38 +136,40 @@ std::vector<Site> sites() {
     if (s.name.empty()) s.name = web::hostOf(s.url);
     if (std::none_of(out.begin(), out.end(), [&](const Site& known) { return known.url == s.url; })) out.push_back(std::move(s));
   };
-  eachLine(readSmall(FROM_PC), [&](const std::string& line) {
+  eachLine(readSmall(fromPc(what)), [&](const std::string& line) {
     if (!isOneManga(line) && std::find(gone.begin(), gone.end(), line.substr(0, line.find('\t'))) == gone.end()) take(line);
   });
-  eachLine(ours, take);
+  eachLine(own, take);
   return out;
 }
 
-std::string addSite(const std::string& typed) {
+std::string addSite(const std::string& typed, const For what) {
   std::string url = typed;
   url.erase(std::remove_if(url.begin(), url.end(), [](const char c) { return static_cast<unsigned char>(c) <= ' '; }), url.end());
   if (url.find("://") == std::string::npos) url = "https://" + url;
   const std::string host = web::hostOf(url);
   if (!isAddress(url) || host.find('.') == std::string::npos || host.back() == '.') return "";
   std::string text;
-  eachLine(readSmall(OURS), [&](const std::string& line) {
+  eachLine(readSmall(ours(what)), [&](const std::string& line) {
     if (line != "-" + url && line.substr(0, line.find('\t')) != url) text += line + "\n";
   });
   text += url + "\t" + host + "\n";
-  Storage.ensureDirectoryExists(ROOT);
-  Storage.ensureDirectoryExists(DATA);
-  return Storage.writeFile(OURS, String(text.c_str())) ? url : "";
+  if (what == For::Manga) {
+    Storage.ensureDirectoryExists(ROOT);
+    Storage.ensureDirectoryExists(DATA);
+  }
+  return Storage.writeFile(ours(what), String(text.c_str())) ? url : "";
 }
 
-void dropSite(const std::string& url) {
+void dropSite(const std::string& url, const For what) {
   std::string text;
-  eachLine(readSmall(OURS), [&](const std::string& line) {
+  eachLine(readSmall(ours(what)), [&](const std::string& line) {
     if (line.substr(0, line.find('\t')) != url && line != "-" + url) text += line + "\n";
   });
   bool pc = false;
-  eachLine(readSmall(FROM_PC), [&](const std::string& line) { pc = pc || line.substr(0, line.find('\t')) == url; });
+  eachLine(readSmall(fromPc(what)), [&](const std::string& line) { pc = pc || line.substr(0, line.find('\t')) == url; });
   if (pc) text += "-" + url + "\n";
-  Storage.writeFile(OURS, String(text.c_str()));
+  Storage.writeFile(ours(what), String(text.c_str()));
 }
 
 View usualView(const std::string&, const std::string&) { return {Direction::Default, Turn::Default, Zoom::Default}; }

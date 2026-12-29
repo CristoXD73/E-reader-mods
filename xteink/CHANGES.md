@@ -2,8 +2,11 @@
 
 The newest version is on top.
 
-## Next version, build 1229.1612 (not installed yet)
+## Next version, build 1229.1651 (not installed yet)
 
+- New app "Book sites" on the Apps page: the websites where you read books. Add one in Send to Xteink on the PC (Resources, Custom book sites) or type it in on the reader.
+- On a website: lists of books, search, EPUB files to download, and books that are read online chapter by chapter, which become one EPUB in the library (all of it, 25 chapters, or one).
+- OPDS catalogs open from there too. A website that lets no apps in, wants a sign-in or checks for a person is left alone, and says so.
 - Page turner: a press turns the page the moment the button goes down, not when it is let go.
 - Page turner: two quick presses (within 0.4 seconds) go to the previous page. Map Buttons shows this as "x2".
 - Presses that come while a page is being drawn are no longer lost.

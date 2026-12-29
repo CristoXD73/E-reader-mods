@@ -92,8 +92,11 @@ StrId feedFailureMessage() {
 }  // namespace
 
 OpdsBookBrowserActivity::OpdsBookBrowserActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                                 OpdsServer server, const bool fromManga)
-    : CatalogActivity("OpdsBookBrowser", renderer, mappedInput), server(std::move(server)), fromManga(fromManga) {}
+                                                 OpdsServer server, const bool fromManga, const bool child)
+    : CatalogActivity("OpdsBookBrowser", renderer, mappedInput),
+      server(std::move(server)),
+      fromManga(fromManga),
+      child(child) {}
 
 void OpdsBookBrowserActivity::onEnter() {
   CatalogActivity::onEnter();
@@ -516,6 +519,7 @@ void OpdsBookBrowserActivity::navigateToEntry(const OpdsEntry& entry) {
 }
 
 void OpdsBookBrowserActivity::navigateBack() {
+  if (navigationHistory.empty() && child) return finish();
   if (navigationHistory.empty() && fromManga) return activityManager.goToManga(MangaActivity::CATALOGS);
   if (navigationHistory.empty() || mappedInput.getHeldTime() >= GO_HOME_MS) {
     onGoHome();

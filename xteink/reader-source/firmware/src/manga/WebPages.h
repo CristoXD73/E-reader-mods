@@ -40,6 +40,29 @@ struct Look {
 };
 Look look(std::string_view html, const std::string& at);
 
+// The same for a website with books: files to get, a book that is read chapter by chapter, or a list of books.
+bool saysEpub(std::string_view text);  // the word, not the middle of "Republic"
+struct BookLook {
+  std::string at, title, author;
+  bool catalogue = false;  // no web page but an OPDS catalog
+  bool readable = false;   // the page itself holds a longer text
+  Big<Way> files;          // EPUB files
+  Big<Part> chapters;
+  Big<Way> books;
+  Big<Way> links;          // everything with a name, for websites that are built in another way
+  Big<Way> lists;
+  std::string next;        // more chapters, or more books
+  std::vector<std::string> searches;
+};
+BookLook lookBooks(std::string_view html, const std::string& at);
+
+struct Written {
+  Text xhtml;  // paragraphs and headlines, ready for an EPUB
+  size_t letters = 0;
+  bool headed = false;  // it begins with a headline of its own
+};
+Written wordsOf(std::string_view html);  // the text of a page without menus and the like
+
 struct Pages {
   std::vector<std::string> pictures;  // the pages themselves
   std::vector<std::string> places;    // or, when every page has a web page of its own, those

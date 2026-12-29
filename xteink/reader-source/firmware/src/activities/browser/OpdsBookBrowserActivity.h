@@ -22,7 +22,7 @@ struct DetailsSpec;
 class OpdsBookBrowserActivity final : public CatalogActivity {
  public:
   explicit OpdsBookBrowserActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, OpdsServer server,
-                                   bool fromManga = false);
+                                   bool fromManga = false, bool child = false);
 
   void onEnter() override;
   void onExit() override;
@@ -129,6 +129,7 @@ class OpdsBookBrowserActivity final : public CatalogActivity {
   bool verifyAndRegisterEpub(const std::string& filename);
   bool keptAsComic(const std::string& filename);
   const bool fromManga;    // Back leads to the manga app
+  const bool child;        // Back leads to the page that opened it
   std::string comicTitle;  // of the entry being downloaded
   // Fulfilled LCP book awaiting its passphrase (path + parsed license).
   freeink::content::LcpLicense pendingLcpLicense;

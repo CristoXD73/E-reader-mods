@@ -15,6 +15,7 @@
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "activities/battery/BatteryActivity.h"
+#include "activities/books/BookSitesActivity.h"
 #include "activities/cards/CardsActivity.h"
 #include "activities/findmy/FindMyActivity.h"
 #include "activities/manga/MangaActivity.h"
@@ -118,6 +119,7 @@ void AppsActivity::open(const std::string& what) {
   else if (what == "german") next = std::make_unique<CardsActivity>(renderer, mappedInput);
   else if (what == "words") next = std::make_unique<WordListActivity>(renderer, mappedInput);
   else if (what == "findmy") next = std::make_unique<FindMyActivity>(renderer, mappedInput);
+  else if (what == "booksites") next = std::make_unique<BookSitesActivity>(renderer, mappedInput);
   else if (what == "battery") next = std::make_unique<BatteryActivity>(renderer, mappedInput);
   if (next) return startActivityForResult(std::move(next), [this](const ActivityResult&) { requestUpdate(); });
   if (what == "wallpaper") {

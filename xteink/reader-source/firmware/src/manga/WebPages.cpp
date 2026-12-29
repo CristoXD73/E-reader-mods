@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 
 namespace manga::web {
 namespace {
@@ -66,7 +67,9 @@ std::string plain(const Str s) {
   static constexpr struct { const char* name; uint32_t code; } NAMES[] = {
       {"amp", '&'}, {"quot", '"'}, {"apos", '\''}, {"lt", '<'}, {"gt", '>'}, {"nbsp", ' '}, {"ndash", 0x2013},
       {"mdash", 0x2014}, {"lsquo", 0x2018}, {"rsquo", 0x2019}, {"ldquo", 0x201C}, {"rdquo", 0x201D}, {"hellip", 0x2026},
-      {"raquo", 0xBB}, {"laquo", 0xAB}, {"eacute", 0xE9}};
+      {"raquo", 0xBB}, {"laquo", 0xAB}, {"eacute", 0xE9}, {"egrave", 0xE8}, {"agrave", 0xE0}, {"aacute", 0xE1},
+      {"iacute", 0xED}, {"oacute", 0xF3}, {"uacute", 0xFA}, {"ntilde", 0xF1}, {"ccedil", 0xE7}, {"auml", 0xE4},
+      {"ouml", 0xF6}, {"uuml", 0xFC}, {"szlig", 0xDF}, {"copy", 0xA9}, {"middot", 0xB7}, {"bull", 0x2022}};
   std::string out;
   out.reserve(s.size());
   for (size_t i = 0; i < s.size(); ++i) {
@@ -160,17 +163,27 @@ bool pictureName(const Str url) {
   return false;
 }
 
+// The address of an EPUB file, as far as one can tell.
+bool epubAddress(const Str url) {
+  const std::string s = lower(url);
+  const size_t scheme = s.find("://"), path = scheme == std::string::npos ? 0 : s.find('/', scheme + 3);
+  // Links that hand the file on to somebody else's cloud are no files.
+  if (path != std::string::npos && s.find("/send/", path) != std::string::npos) return false;
+  return path != std::string::npos && (s.find(".epub", path) != std::string::npos || s.find("=epub", path) != std::string::npos);
+}
+
 // ------------------------------------------------------------------------------------------ the page as it is written
 
 struct Link {
   Text url, text, title, cover;
   bool rel = false, next = false;  // it says itself that it leads to the next page
+  bool epub = false;
 };
 struct Choice {
   std::vector<Way> options;
 };
 struct Page {
-  std::string at, base, title, metaTitle, metaCover, mainPicture, form;
+  std::string at, base, title, metaTitle, metaCover, metaAuthor, mainPicture, form;
   Big<Link> links;
   Big<Text> pictures;
   std::vector<Str> scripts;
@@ -294,6 +307,7 @@ Page::Page(const Str html, const std::string& where) : at(where), base(where) {
       const Str name = get("property").empty() ? get("name") : get("property");
       if (name == "og:title") metaTitle = plain(get("content"));
       if (name == "og:image") metaCover = join(base, plain(get("content")));
+      if (name == "og:novel:author" || name == "book:author") metaAuthor = words(plain(get("content")), 100);
     } else if (tag == "a") {
       link = -1;
       Link l;
@@ -302,6 +316,7 @@ Page::Page(const Str html, const std::string& where) : at(where), base(where) {
       l.title = words(plain(get("title")), 200);
       l.rel = has(lower(get("rel")), "next");
       l.next = has(lower(get("class")), "next");
+      l.epub = has(lower(get("type")), "epub") || epubAddress(l.url.view());
       links.push_back(std::move(l));
       link = static_cast<int>(links.size()) - 1;
     } else if (tag == "img") {
@@ -529,6 +544,17 @@ std::vector<std::string> largest(std::vector<Group>& groups) {
   return best ? std::move(best->urls) : std::vector<std::string>();
 }
 
+// How sure it is that a link leads to the next page of a list.
+int nextSign(const Link& l) {
+  if (l.rel) return 3;
+  if (l.next) return 2;
+  const std::string low = lower(words(plain(l.text.view()), 60));
+  if (low == "next page" || low == ">" || low == "\xE2\x80\xBA" || low == "\xC2\xBB") return 1;
+  return begins(low, "next") && low.size() < 11 && std::none_of(low.begin() + 4, low.end(), [](const char c) { return letter(c) || digit(c); });
+}
+
+Look lookAt(const Page& page, const std::string& at);
+
 }  // namespace
 
 std::string hostOf(const Str url) {
@@ -591,8 +617,11 @@ std::string join(const std::string& base, Str to) {
   return split(out).host.empty() ? "" : out;
 }
 
-Look look(const Str html, const std::string& at) {
-  const Page page(html, at);
+Look look(const Str html, const std::string& at) { return lookAt(Page(html, at), at); }
+
+namespace {
+
+Look lookAt(const Page& page, const std::string& at) {
   Look out;
   out.at = at;
   out.title = titleOf(page);
@@ -638,6 +667,15 @@ Look look(const Str html, const std::string& at) {
     for (size_t i = 0; i < page.links.size(); ++i)
       if (setOf[i] == best) out.chapters.push_back({page.links[i].url, chapterName(page.links[i], numbers[i]), numbers[i]});
     std::stable_sort(out.chapters.begin(), out.chapters.end(), [](const Part& a, const Part& b) { return a.number < b.number; });
+    int sure = 0;
+    for (size_t i = 0; i < page.links.size(); ++i) {
+      const Link& l = page.links[i];
+      if (isChapter[i] || hostOf(l.url.view()) != home || withoutSlash(l.url.view()) == here) continue;
+      if (const int sign = nextSign(l); sign > sure) {
+        sure = sign;
+        out.next = l.url.str();
+      }
+    }
     return out;
   }
 
@@ -662,8 +700,7 @@ Look look(const Str html, const std::string& at) {
     const Link& l = page.links[i];
     if (isChapter[i] || hostOf(l.url.view()) != home || withoutSlash(l.url.view()) == here) continue;
     const std::string name = words(plain(l.text.view()), 60), low = lower(name);
-    const int sign = l.rel ? 3 : l.next ? 2
-                     : low == "next" || low == "next page" || low == ">" || low == "\xE2\x80\xBA" || low == "\xC2\xBB" ? 1 : 0;
+    const int sign = nextSign(l);
     if (sign > sure) {
       sure = sign;
       out.next = l.url.str();
@@ -686,6 +723,8 @@ Look look(const Str html, const std::string& at) {
     if (std::find(out.searches.begin(), out.searches.end(), origin + usual) == out.searches.end()) out.searches.push_back(origin + usual);
   return out;
 }
+
+}  // namespace
 
 bool speaksOf(const Look& found, const std::string& wanted) {
   const std::string low = lower(wanted);
@@ -758,6 +797,315 @@ std::string mainPicture(const Str html, const std::string& at) {
     if (!noise(p.view())) sortIn(groups, known, p.str());
   const auto all = largest(groups);
   return all.empty() ? "" : all.front();
+}
+
+// ------------------------------------------------------------------------------------------------------------- books
+
+namespace {
+
+// The words of a page, without all that stands around them. Paragraphs belong to the box they stand in; the box with
+// the most words is the text.
+class Words {
+ public:
+  Written read(Str html);
+
+ private:
+  struct Box {
+    char tag[8] = {};
+    int up = -1;
+    bool skip = false;
+    size_t own = 0, score = 0;
+  };
+  struct Part {
+    int box = 0;
+    bool head = false;
+    Text text;
+    size_t letters = 0;
+  };
+  void add(Str raw);
+  void style();
+  void flush(bool head = false);
+
+  Big<Box> boxes;
+  Big<Part> parts;
+  int now = 0;
+  Text line;
+  size_t letters = 0, linked = 0;
+  bool gap = false, inLink = false, italicOn = false, boldOn = false;
+  int italic = 0, bold = 0, heading = 0;
+};
+
+void Words::style() {
+  const bool wantItalic = italic > 0, wantBold = bold > 0;
+  if (wantItalic == italicOn && wantBold == boldOn) return;
+  if (boldOn) line += "</b>";
+  if (italicOn) line += "</i>";
+  if (wantItalic) line += "<i>";
+  if (wantBold) line += "<b>";
+  italicOn = wantItalic;
+  boldOn = wantBold;
+}
+
+void Words::add(const Str raw) {
+  const std::string text = plain(raw);
+  for (size_t i = 0; i < text.size(); ++i) {
+    const auto c = static_cast<uint8_t>(text[i]);
+    if (c == 0xE2 && text.compare(i, 3, "\xE2\x80\x8B") == 0) {  // a space without width
+      i += 2;
+      continue;
+    }
+    if (c <= ' ') {
+      gap = true;
+      continue;
+    }
+    if (gap && letters > 0) {
+      // What was slanted ends before the space.
+      if ((italicOn && italic == 0) || (boldOn && bold == 0)) style();
+      line += ' ';
+    }
+    gap = false;
+    style();
+    ++letters;
+    if (inLink) ++linked;
+    if (c == '&') {
+      line += "&amp;";
+    } else if (c == '<') {
+      line += "&lt;";
+    } else if (c == '>') {
+      line += "&gt;";
+    } else if (c < 0x80) {
+      line += static_cast<char>(c);
+    } else {
+      // Whole letters stay; a byte that is none comes from an older alphabet.
+      const int more = c >= 0xF0 && c < 0xF5 ? 3 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xC2 && c < 0xE0 ? 1 : 0;
+      bool whole = more > 0 && i + more < text.size();
+      for (int k = 1; whole && k <= more; ++k) whole = (text[i + k] & 0xC0) == 0x80;
+      if (whole) {
+        line.append(text.data() + i, more + 1);
+        i += more;
+      } else {
+        static constexpr uint16_t OLD[] = {0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014};
+        std::string letterOut;
+        addUtf8(letterOut, c >= 0x91 && c <= 0x97 ? OLD[c - 0x91] : c == 0x85 ? 0x2026 : c < 0xA0 ? '?' : c);
+        line.append(letterOut.data(), letterOut.size());
+      }
+    }
+  }
+}
+
+void Words::flush(const bool head) {
+  italic = bold = 0;
+  style();
+  // A line of links is a menu.
+  if (letters > 0 && !boxes[now].skip && (head || linked * 10 <= letters * 6) && parts.size() < 20000) {
+    Part p;
+    p.box = now;
+    p.head = head;
+    p.text = std::move(line);
+    p.letters = letters;
+    parts.push_back(std::move(p));
+  }
+  line = Text();
+  letters = linked = 0;
+  gap = false;
+}
+
+bool oneOf(const std::string& tag, const std::initializer_list<const char*> names) {
+  for (const char* name : names)
+    if (tag == name) return true;
+  return false;
+}
+
+Written Words::read(const Str html) {
+  boxes.push_back(Box());
+  for (size_t i = 0; i < html.size();) {
+    if (html[i] != '<') {
+      const size_t end = std::min(html.find('<', i), html.size());
+      add(html.substr(i, end - i));
+      i = end;
+      continue;
+    }
+    if (begins(html.substr(i, 4), "<!--")) {
+      const size_t end = html.find("-->", i + 4);
+      i = end == NONE ? html.size() : end + 3;
+      continue;
+    }
+    const bool closing = i + 1 < html.size() && html[i + 1] == '/';
+    const size_t from = i + 1 + closing;
+    size_t n = from;
+    while (n < html.size() && (letter(html[n]) || digit(html[n]))) ++n;
+    if (n == from) {
+      const bool note = from < html.size() && (html[from] == '!' || html[from] == '?');
+      if (!note) add(html.substr(i, 1));
+      const size_t end = note ? html.find('>', from) : i;
+      i = end == NONE ? html.size() : end + 1;
+      continue;
+    }
+    const std::string tag = lower(html.substr(from, std::min<size_t>(n - from, 11)));
+    // The end of the tag; a > may stand in quotes.
+    char quote = 0;
+    size_t end = n;
+    for (; end < html.size() && (quote || html[end] != '>'); ++end)
+      if (quote ? html[end] == quote : ((html[end] == '"' || html[end] == '\'') && html[end - 1] == '=')) quote = quote ? 0 : html[end];
+    if (end >= html.size() && quote) end = std::min(html.find('>', n), html.size());
+    const Str inside = html.substr(n, end - n);
+    i = std::min(end + 1, html.size());
+
+    if (!closing && oneOf(tag, {"script", "style", "noscript", "svg", "template", "iframe", "select", "button", "textarea", "head"})) {
+      for (size_t at = i;; ++at) {
+        at = html.find("</", at);
+        if (at != NONE && lower(html.substr(at + 2, tag.size())) != tag) continue;
+        const size_t after = at == NONE ? NONE : html.find('>', at);
+        i = after == NONE ? html.size() : after + 1;
+        break;
+      }
+      continue;
+    }
+    if (tag == "i" || tag == "em") {
+      italic = std::max(0, italic + (closing ? -1 : 1));
+    } else if (tag == "b" || tag == "strong") {
+      bold = std::max(0, bold + (closing ? -1 : 1));
+    } else if (tag == "a") {
+      inLink = !closing;
+    } else if (tag.size() == 2 && tag[0] == 'h' && digit(tag[1])) {
+      flush(closing);
+    } else if (tag == "hr") {
+      flush();
+      if (!closing && !boxes[now].skip) {
+        Part p;
+        p.box = now;
+        p.text = "* * *";
+        parts.push_back(std::move(p));
+      }
+    } else if (oneOf(tag, {"p", "br", "li", "tr", "ul", "ol", "pre", "dd", "dt", "table", "blockquote", "figcaption"})) {
+      flush();
+    } else if (oneOf(tag, {"div", "section", "article", "main", "td", "body", "nav", "header", "footer", "aside", "center"})) {
+      flush();
+      inLink = false;
+      if (closing) {
+        int to = now;
+        while (to > 0 && strncmp(boxes[to].tag, tag.c_str(), sizeof(Box::tag) - 1) != 0) to = boxes[to].up;
+        if (to > 0) now = boxes[to].up;
+      } else if (boxes.size() < 20000) {
+        Box b;
+        strncpy(b.tag, tag.c_str(), sizeof(b.tag) - 1);
+        b.up = now;
+        b.skip = boxes[now].skip || oneOf(tag, {"nav", "header", "footer", "aside"});
+        const std::string about = lower(inside.substr(0, 600));
+        if (!b.skip && has(about, "display:none") + has(about, "display: none") > 0) b.skip = true;
+        if (!b.skip && tag != "body" && !has(about, "content") && !has(about, "wrap"))
+          for (const char* bad : {"comment", "sidebar", "footer", "share", "related", "breadcrumb"}) b.skip = b.skip || has(about, bad);
+        boxes.push_back(b);
+        now = static_cast<int>(boxes.size()) - 1;
+      }
+    }
+  }
+  flush();
+
+  for (const auto& p : parts)
+    if (!p.head) boxes[p.box].own += p.letters;
+  for (size_t i = boxes.size(); i-- > 0;) {
+    boxes[i].score += boxes[i].own;
+    const int up = boxes[i].up;
+    if (up < 0) continue;
+    boxes[up].score += boxes[i].own / 2;
+    if (boxes[up].up >= 0) boxes[boxes[up].up].score += boxes[i].own / 4;
+  }
+  int best = 0;
+  for (size_t i = 0; i < boxes.size(); ++i)
+    if (boxes[i].score > boxes[best].score) best = static_cast<int>(i);
+  Written out;
+  for (const auto& p : parts) {
+    int box = p.box;
+    while (box >= 0 && box != best) box = boxes[box].up;
+    if (box < 0) continue;
+    if (out.xhtml.empty()) out.headed = p.head;
+    out.xhtml += p.head ? "<h2>" : "<p>";
+    out.xhtml.append(p.text.data(), p.text.size());
+    out.xhtml += p.head ? "</h2>\n" : "</p>\n";
+    if (!p.head) out.letters += p.letters;
+  }
+  return out;
+}
+
+}  // namespace
+
+Written wordsOf(const Str html) { return Words().read(html); }
+
+bool saysEpub(const Str text) {
+  const std::string s = lower(text);
+  for (size_t at = s.find("epub"); at != std::string::npos; at = s.find("epub", at + 1))
+    if ((at == 0 || !letter(s[at - 1])) && (at + 4 >= s.size() || !letter(s[at + 4]))) return true;
+  return false;
+}
+
+BookLook lookBooks(Str html, const std::string& at) {
+  BookLook out;
+  out.at = at;
+  if (begins(html, "\xEF\xBB\xBF")) html.remove_prefix(3);
+  const Str start = trim(html.substr(0, 4096));
+  if (begins(start, "{") || ((begins(start, "<?xml") || begins(start, "<feed")) && has(start, "<feed"))) {
+    out.catalogue = true;
+    return out;
+  }
+  const Page page(html, at);
+  Look found = lookAt(page, at);
+  out.title = std::move(found.title);
+  out.author = page.metaAuthor.empty() ? hostOf(at) : page.metaAuthor;
+  out.chapters = std::move(found.chapters);
+  out.next = std::move(found.next);
+  for (auto& l : found.lists) out.lists.push_back(std::move(l));
+  out.searches = std::move(found.searches);
+
+  const std::string home = hostOf(at);
+  const Str here = withoutSlash(at);
+  std::vector<uint64_t> known;
+  struct Set {
+    uint64_t key;
+    size_t weight = 0;
+    int count = 0;
+  };
+  std::vector<Set> sets;
+  Big<uint64_t> keys;
+  for (const auto& l : page.links) {
+    const Str url = l.url.view();
+    std::string name = words(plain(l.text.view()), 110);
+    if (name.empty()) name = l.title.str();
+    if (has(url, "/send/")) continue;
+    const bool epub = l.epub || (name.size() <= 40 && saysEpub(name));
+    if (epub) {
+      if (out.files.size() < 200 && addNew(known, url)) out.files.push_back({l.url, name.empty() ? nameFromAddress(url) : name});
+      continue;
+    }
+    if (name.size() < 3 || hostOf(url) != home || withoutSlash(url) == here || out.links.size() >= 400 || !addNew(known, withoutSlash(url))) continue;
+    const Address a = split(url);
+    if (withoutSlash(a.path).empty() && a.query.empty()) continue;
+    // Where every book is a number, words at the same place are something else.
+    const Str last = withoutSlash(a.path).substr(withoutSlash(a.path).rfind('/') + 1);
+    const bool number = !last.empty() && std::all_of(last.begin(), last.end(), [](const char c) { return digit(c); });
+    const uint64_t key = groupOf(url) ^ (number ? 0x9E3779B97F4A7C15ull : 0);
+    out.links.push_back({l.url, name});
+    keys.push_back(key);
+    if (numberOf(l)) continue;
+    auto it = std::find_if(sets.begin(), sets.end(), [&](const Set& s) { return s.key == key; });
+    if (it == sets.end()) it = sets.insert(sets.end(), Set{key});
+    it->weight += std::min<size_t>(name.size(), 60);
+    ++it->count;
+  }
+  if (out.chapters.empty()) {
+    for (auto& t : found.manga)
+      if (!epubAddress(t.url.view())) out.books.push_back({t.url, t.name});
+    if (out.books.size() < 3) {
+      // Without covers: the links that are built alike and say the most.
+      const auto best = std::max_element(sets.begin(), sets.end(), [](const Set& a, const Set& b) { return a.weight < b.weight; });
+      out.books.clear();
+      if (best != sets.end() && best->count >= 3)
+        for (size_t i = 0; i < keys.size(); ++i)
+          if (keys[i] == best->key) out.books.push_back(out.links[i]);
+    }
+  }
+  out.readable = wordsOf(html).letters >= 1200;
+  return out;
 }
 
 }  // namespace manga::web
