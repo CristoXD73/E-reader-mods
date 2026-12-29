@@ -227,8 +227,13 @@ bool find(const std::string& title, const std::string& author, const More& more,
   const std::string who = plain(author.substr(0, author.find_first_of(";&")));
   bool answered = false;
   std::string work;
-  for (const std::string& by : who.empty() ? std::vector<std::string>{""} : std::vector<std::string>{who, ""}) {
-    if (!found.empty()) break;  // without the author only when nothing was found with it
+  // First names are often wrong or written another way ("Stephen Jay Gould" for Steven Gould), so the last name is
+  // tried when there are few; without any author only when there is nothing at all.
+  std::vector<std::string> authors{who};
+  if (const size_t space = who.rfind(' '); space != std::string::npos && who.size() - space > 3) authors.push_back(who.substr(space + 1));
+  if (!who.empty()) authors.emplace_back();
+  for (const std::string& by : authors) {
+    if (found.size() >= FEW || (by.empty() && !found.empty())) break;
     // Google first: its pictures come in a tenth of a second, those of the Open Library in one or two.
     answered |= google(name, by, found, stop);
     tell();

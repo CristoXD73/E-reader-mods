@@ -66,6 +66,11 @@ enum BookMaker {
                 .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             if draft.author.isEmpty { draft.author = by.count == 2 ? by[1] + " " + by[0] : by.joined(separator: ", ") }
             draft.title = draft.title[..<brace].trimmingCharacters(in: .whitespaces)
+            // "[Jumper 1 - Jumper 1] Jumper": the series in front.
+            if draft.title.hasPrefix("["), let end = draft.title.firstIndex(of: "]") {
+                let rest = draft.title[draft.title.index(after: end)...].trimmingCharacters(in: .whitespaces)
+                if !rest.isEmpty { draft.title = rest }
+            }
         }
         PlainText.findChapters(&draft)
         let cover = draft.cover ?? cover(title: draft.title, author: draft.author)

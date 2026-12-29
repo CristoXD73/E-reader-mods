@@ -405,7 +405,14 @@ void tidyTitle(std::string& title, std::string& author) {
   };
   std::string name = title, by;
   bool fromSite = false;
-  for (const char* site : {"(Z-Library)", "(z-lib.org)", "(z-lib", "[Z-Library]", "-- Anna"})
+  // "[Jumper 1 - Jumper 1] Jumper": the series in front, known by its number or by the rest of the file name.
+  if (const size_t end = name.find(']'); name[0] == '[' && end != std::string::npos &&
+      (name.find('{') != std::string::npos || name.find_first_of("0123456789") < end))
+    if (const std::string rest = trim(name.substr(end + 1)); !rest.empty() && rest[0] != '{') {
+      name = rest;
+      fromSite = true;
+    }
+  for (const char* site : {" libgen.", "(Z-Library)", "(z-lib.org)", "(z-lib", "[Z-Library]", "-- Anna"})
     if (const size_t at = name.find(site); at != std::string::npos && at > 0) {
       name = trim(name.substr(0, at));
       fromSite = true;
