@@ -2,7 +2,7 @@
 
 The newest version is on top.
 
-## Next version, build 1229.1651 (not installed yet)
+## 2.1.0-ours6, build 1229.1651
 
 - New app "Book sites" on the Apps page: the websites where you read books. Add one in Send to Xteink on the PC (Resources, Custom book sites) or type it in on the reader.
 - On a website: lists of books, search, EPUB files to download, and books that are read online chapter by chapter, which become one EPUB in the library (all of it, 25 chapters, or one).
