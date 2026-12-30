@@ -115,7 +115,8 @@ enum SelfCheck {
         attempt("the museum") {
             let works = try Museum.look("hokusai", from: 0)
             guard let one = works.first else { return (false, "nothing") }
-            return (works.count > 8 && (try FileFit.fit(name: "a.jpg", data: Net.get(one.picture, most: 30 << 20).data).data.count) == 96_070, "\(works.count) pictures")
+            let made = try FileFit.fit(name: "a.jpg", data: Net.get(one.picture, most: 30 << 20).data)
+            return (works.count > 8 && made.data.count == 96_070, "\(works.count) pictures")
         }
         attempt("a typeface goes to its own folder") {
             let files = try FreeFont.all[0].fetch(), paths = try files.map { try FileFit.fit(name: $0.name, data: $0.data).path }

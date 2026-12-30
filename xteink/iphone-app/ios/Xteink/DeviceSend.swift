@@ -455,10 +455,10 @@ final class DeviceSend {
             guard let day = one["day"], day.range(of: "^\\d{4}-\\d\\d-\\d\\d$", options: .regularExpression) != nil, let png = one["png"].flatMap({ Data(base64Encoded: $0) }) else { return nil }
             return (day, png)
         }
-        do { try Daily.shared.set(id: body["id"] as? String ?? "", name: body["name"] as? String ?? "", days: days) } catch {
+        do { try Daily.shared.set(id: body["id"] as? String ?? "", name: body["name"] as? String ?? "", days: days, sent: true) } catch {
             return .json(["why": "The pictures could not be kept: this phone is full."], status: 422)
         }
-        if !days.isEmpty { Daily.shared.today(self); Daily.askForMorning() }
+        if !days.isEmpty { Daily.askForMorning() }  // the page has already sent today's
         return .json(Daily.shared.state)
     }
 

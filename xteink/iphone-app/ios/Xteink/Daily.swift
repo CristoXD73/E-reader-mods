@@ -22,7 +22,7 @@ final class Daily {
         return about.filter { ["id", "name", "until"].contains($0.key) }
     }
 
-    func set(id: String, name: String, days: [(day: String, png: Data)]) throws {
+    func set(id: String, name: String, days: [(day: String, png: Data)], sent: Bool = false) throws {
         lock.lock(); defer { lock.unlock() }
         try? FileManager.default.removeItem(at: folder)
         about = [:]
@@ -30,6 +30,7 @@ final class Daily {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for one in days { try one.png.write(to: folder.appendingPathComponent(one.day + ".png")) }
         about = ["id": id, "name": name, "until": last]
+        if sent { about["sent"] = DayName.format(Date()) }
         save()
     }
 
