@@ -300,6 +300,8 @@ class Reader:
             if len(changes) < len(data) // 2 and x4small.apply(old, changes) == data:
                 try:
                     return self.put(data, "/update.bin", changes)
+                except Asleep:
+                    raise
                 except X4Error as e:
                     print(f"The changes alone did not work ({e}); sending all of it.", flush=True)
                     self.close()
@@ -424,7 +426,11 @@ def update(reader, path):
         before = reader.ask("status")
     print("Sending the new version...", flush=True)
     kept = os.path.join(os.path.dirname(os.path.abspath(path)), "installed")
-    reader.put_update(data, [kept, os.path.dirname(kept)])
+    try:
+        reader.put_update(data, [kept, os.path.dirname(kept)])
+    except Asleep:  # it fell asleep in between; it takes an update only when awake
+        reader.wake(10)
+        reader.put_update(data, [kept, os.path.dirname(kept)])
     print("Installing it...", flush=True)
     reader.ask("update", path="/update.bin")
     show_status(reader.back(lambda s: s["slot"] != before["slot"], 90))

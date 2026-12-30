@@ -1107,6 +1107,12 @@ bool serve(const size_t len) {
     if (what != known) continue;
     if (cardMissing) return fail("the reader cannot read its memory card");
     if (!pathAllowed(path.c_str())) return fail("that place is not allowed");
+    // An update is always seen: asleep there is no update screen, so wake up first. The sender tries again.
+    const bool wakeForUpdate = napping && (what == "update" || (what == "put" && path == UPDATE_FILE));
+    if (wakeForUpdate) {
+      wantFullStart = true;
+      return fail("asleep");
+    }
     if (what == "list") return doList(path.c_str());
     if (what == "get") return doRead(path.c_str(), Work::Give);
     if (what == "put") return doPut(path, request["size"] | 0U, request["sha256"] | "", request["packed"] | 0U, request["patch"] | false);
