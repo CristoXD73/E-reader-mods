@@ -59,6 +59,7 @@ jobs:
           for i in $(seq 60); do [ -f "$home/Documents/check.txt" ] && break; sleep 5; done
           cp "$home/Documents/check.txt" "$shots/" || { echo "::error::The check never finished."; exit 1; }
           cat "$shots/check.txt"
+          echo "::notice title=Checks::$(awk '{printf "%s%%0A", $0}' "$shots/check.txt")"
           shot() { name="$1"; shift; xcrun simctl terminate "$id" $app || true; xcrun simctl launch "$id" $app -demo 1 "$@"; sleep 9; xcrun simctl io "$id" screenshot "$shots/$name.png"; }
           shot send -tab send
           shot books -tab browse -browse Books
@@ -75,12 +76,33 @@ jobs:
           xcrun simctl spawn "$id" launchctl list | grep -q $app || { echo "::error::The app closed by itself after it was opened."; exit 1; }
           grep "^BAD" "$shots/check.txt" | while read -r line; do echo "::error::$line"; done
           grep -q "^ALL GOOD" "$shots/check.txt"
-      - uses: actions/upload-artifact@v4
+      - name: Two sheets with every screen
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/iphone"
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install pillow
+          "$RUNNER_TEMP/v/bin/python" - <<'END'
+          import pathlib
+          from PIL import Image
+          names = "send books wallpapers manga fonts make tool studio me files link find".split()
+          for n in (0, 1):
+              sheet = Image.new("RGB", (6 * 420, 900), "white")
+              for i, name in enumerate(names[n * 6:n * 6 + 6]):
+                  file = pathlib.Path(name + ".png")
+                  if file.exists():
+                      one = Image.open(file).convert("RGB"); one.thumbnail((410, 890)); sheet.paste(one, (i * 420 + 5, 5))
+              sheet.save(f"screens{n + 1}.jpg", quality=88)
+          END
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: iphone-picture
-          path: ${{ runner.temp }}/iphone
-          if-no-files-found: ignore
+          archive: false
+          path: ${{ runner.temp }}/iphone/screens1.jpg
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          archive: false
+          path: ${{ runner.temp }}/iphone/screens2.jpg
 
   testflight:
     if: ${{ inputs.testflight }}
