@@ -1,5 +1,6 @@
 #if DEBUG
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
 
@@ -135,6 +136,8 @@ enum SelfCheck {
         say("highlights", marks.map(\.text) == ["Two", "I am no bird."] && marks.last?.book == "Jane Eyre (Brontë)")
         let words = ReadingLog.words(Data("{\"word\":\"ran\",\"headword\":\"run\",\"definition\":\"<b>to</b> go &amp; fast\",\"title\":\"T\"}\n".utf8))
         say("words", words == [.init(word: "run", means: "to go & fast", book: "T")], words.first?.means ?? "")
+        let list = Data("{\"word\":\"ran\",\"headword\":\"run\"}\nbroken\n{\"word\":\"sea\"}\n{\"word\":\"runs\",\"headword\":\"run\"}\n".utf8)
+        say("a deleted word leaves the others alone", ReadingLog.without(["run"], list) == Data("broken\n{\"word\":\"sea\"}\n".utf8) && ReadingLog.without(["x"], list) == list && ReadingLog.without(["sea", "run"], Data("{\"word\":\"sea\"}\n".utf8)).isEmpty)
         say("passwords stay out of the backup", Backup.isSecret("wifi.json") && Backup.isSecret("content.key") && Backup.isSecret("libby.json") && !Backup.isSecret("settings.json"))
     }
 
@@ -163,11 +166,26 @@ enum SelfCheck {
             let file = try Catalog.fetch(book), made = try FileFit.fit(name: file.name, data: file.data)
             return (shelf.books.count > 10 && !shelf.next.isEmpty && shelf.books.contains { $0.cover.hasPrefix("https") } && made.path.hasPrefix("/Books/"), "\(shelf.books.count) books, \(made.path)")
         }
-        attempt("the museum") {
-            let works = try Museum.look("hokusai", from: 0)
-            guard let one = works.first else { return (false, "nothing") }
-            let made = try FileFit.fit(name: "a.jpg", data: Net.get(one.picture, most: 30 << 20).data)
-            return (works.count > 8 && made.data.count == 96_070, "\(works.count) pictures")
+        for (museum, words) in [(Museum.cleveland, "hokusai"), (.wellcome, "skull"), (.nasa, "galaxy")] {
+            attempt("pictures from \(museum.rawValue)") {
+                let start = Date(), page = try museum.look(words, page: 0), listed = Date().timeIntervalSince(start), second = try museum.look(words, page: 1)
+                guard let one = page.works.first else { return (false, "nothing") }
+                let small = PictureStore.small(try Kept.data(one.picture), side: 700)
+                let made = try FileFit.fit(name: "a.jpg", data: Kept.data(one.large))
+                let again = Date()
+                _ = try Kept.data(one.large)
+                let kept = Date().timeIntervalSince(again)
+                return (page.works.count > 8 && Set(page.works.map(\.id)).isDisjoint(with: second.works.map(\.id)) && small != nil && max(small!.width, small!.height) <= 700 && made.data.count == 96_070 && kept < 0.1,
+                        "\(page.works.count) pictures in \(String(format: "%.1f", listed)) s")
+            }
+        }
+        attempt("every typeface can be drawn with itself") {
+            let bad = FreeFont.all.filter { font in
+                guard let raw = try? font.file(), let face = FreeFont.face(raw) else { return true }
+                let family = CTFontCopyFamilyName(CTFontCreateWithFontDescriptor(face, 20, nil)) as String
+                return !family.lowercased().hasPrefix(String(font.name.lowercased().prefix(4)))
+            }
+            return (bad.isEmpty, bad.isEmpty ? "\(FreeFont.all.count) typefaces" : bad.map(\.name).joined(separator: ", "))
         }
         attempt("a typeface goes to its own folder") {
             let files = try FreeFont.all[0].fetch(), paths = try files.map { try FileFit.fit(name: $0.name, data: $0.data).path }
@@ -191,7 +209,7 @@ enum SelfCheck {
             return (made.count == 1 && Daily.shared.state["until"] == today, "\(made.count) in the queue")
         }
         attempt("a chapter comes with all its pages") {
-            let art = try Museum.look("moon", from: 0).prefix(3).map(\.picture)
+            let art = try Museum.cleveland.look("moon", page: 0).works.prefix(3).map(\.picture)
             let body: [String: Any] = ["url": "https://example.com/m", "title": "Check", "cover": art.first ?? "", "chapter": ["name": "Chapter 1", "url": "https://example.com/m/1"], "pages": Array(art), "referer": "", "send": false]
             let answer = send.handle(HTTPRequest(method: "POST", path: "/order", query: [:], queryString: "", headers: ["x-xteink": "1"], body: try JSONSerialization.data(withJSONObject: body)))
             var item: DeviceSend.QueueItem?

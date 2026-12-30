@@ -7,6 +7,16 @@ struct MeView: View {
     @ObservedObject private var backup = Backup.shared
     @ObservedObject private var reader = ReaderWatch.shared
     @State private var allWords = false
+    @State private var chosen: Set<String> = MeView.first
+    @State private var sure = false
+
+    /// For the pictures that are taken while building.
+    private static var first: Set<String> {
+        #if DEBUG
+        if let word = UserDefaults.standard.string(forKey: "word") { return [word] }
+        #endif
+        return []
+    }
 
     var body: some View {
         if let page = model.page {
@@ -48,6 +58,8 @@ struct MeView: View {
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 110)
         }
         .scrollIndicators(.hidden)
+        .defaultScrollAnchor(Self.first.isEmpty ? .top : .bottom)
+        .overlay(alignment: .bottom) { deleteBar }
         .foregroundStyle(Look.bone)
         .onAppear { if Date().timeIntervalSince1970 - store.log.at > 1800 { store.refresh(quietly: true) } }
     }
@@ -121,15 +133,54 @@ struct MeView: View {
 
     private var words: some View {
         section("Words you looked up") {
-            ForEach(store.log.words.prefix(allWords ? 500 : 5), id: \.self) { word in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(word.word).font(Look.font(19, .medium)).foregroundStyle(Look.marigold)
-                    Text(word.means).font(Look.font(16)).lineLimit(3)
-                    if !word.book.isEmpty { Text(word.book).font(Look.font(14)).foregroundStyle(Look.quiet).lineLimit(1) }
+            Text("Press the ones you want to delete.").font(Look.font(15)).foregroundStyle(Look.quiet)
+            LazyVStack(spacing: 0) {
+                ForEach(store.log.words.prefix(allWords ? 500 : 5), id: \.self) { word in
+                    let on = chosen.contains(word.word)
+                    Button { if on { chosen.remove(word.word) } else { chosen.insert(word.word) } } label: {
+                        HStack(alignment: .top, spacing: 14) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(word.word).font(Look.font(19, .medium)).foregroundStyle(Look.marigold)
+                                Text(word.means).font(Look.font(16)).lineLimit(3)
+                                if !word.book.isEmpty { Text(word.book).font(Look.font(14)).foregroundStyle(Look.quiet).lineLimit(1) }
+                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(on ? Look.coral : Look.quiet.opacity(0.5)).padding(.top, 2)
+                        }
+                        .padding(.vertical, 10).padding(.horizontal, 12)
+                        .background(on ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: 14))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
-                .padding(.vertical, 8)
             }
-            if store.log.words.count > 5, !allWords { Pill("All \(store.log.words.count) words") { allWords = true } }
+            .padding(.horizontal, -12)
+            if store.log.words.count > 5, !allWords { Pill("All \(store.log.words.count) words") { allWords = true }.padding(.top, 6) }
+        }
+    }
+
+    /// Stays in sight however long the list is.
+    @ViewBuilder
+    private var deleteBar: some View {
+        if !chosen.isEmpty {
+            HStack(spacing: 10) {
+                Pill("Delete \(chosen.count) \(chosen.count == 1 ? "word" : "words")", tint: Look.coral, wide: true) { sure = true }
+                Pill("Cancel", wide: true) { chosen = [] }.frame(width: 120)
+            }
+            .padding(10)
+            .background(Look.ink, in: Capsule())
+            .overlay(Capsule().strokeBorder(Look.bone.opacity(0.15)))
+            .padding(.horizontal, 14).padding(.bottom, 96)
+            .confirmationDialog("Delete \(chosen.count == 1 ? "“\(chosen.first ?? "")”" : "\(chosen.count) words") from the phone and the reader?", isPresented: $sure, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    let words = chosen
+                    chosen = []
+                    store.forget(words) { model.toast = $0 }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("This cannot be undone.") }
         }
     }
 

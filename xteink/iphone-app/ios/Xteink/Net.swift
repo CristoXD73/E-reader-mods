@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -74,6 +75,96 @@ enum Net {
         setup.waitsForConnectivity = false
         return URLSession(configuration: setup, delegate: Doorman(), delegateQueue: nil)
     }()
+}
+
+/// Files from the web that stay on the phone, so that nothing is fetched twice. iOS may clear them away when space is short.
+enum Kept {
+    private static let folder: URL = {
+        let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kept", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        DispatchQueue.global(qos: .utility).async { tidy(url) }
+        return url
+    }()
+
+    static func file(_ address: String) -> URL {
+        folder.appendingPathComponent(SHA256.hash(data: Data(address.utf8)).map { String(format: "%02x", $0) }.joined())
+    }
+
+    /// Never on the main thread.
+    static func data(_ address: String, most: Int = 30 << 20, wait: TimeInterval = 25) throws -> Data {
+        let place = file(address)
+        if let kept = try? Data(contentsOf: place), !kept.isEmpty { return kept }
+        let fresh = try Net.get(address, most: most, wait: wait).data
+        try? fresh.write(to: place, options: .atomic)
+        return fresh
+    }
+
+    /// 150 MB at most, the oldest go first.
+    private static func tidy(_ folder: URL) {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+        let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? []).compactMap { url -> (URL, Int, Date)? in
+            guard let about = try? url.resourceValues(forKeys: keys) else { return nil }
+            return (url, about.fileSize ?? 0, about.contentModificationDate ?? .distantPast)
+        }
+        var room = 150 << 20
+        for (url, size, _) in files.sorted(by: { $0.2 > $1.2 }) {
+            room -= size
+            if room < 0 { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+}
+
+/// Pictures for the screen: fetched several at a time, made no larger than they are shown, and kept.
+final class PictureStore: @unchecked Sendable {
+    static let shared = PictureStore()
+
+    private let ready = NSCache<NSString, CGImage>()
+    private let queue = OperationQueue()
+    private let lock = NSLock()
+    private var waiting: [String: [CheckedContinuation<CGImage?, Never>]] = [:]
+
+    private init() {
+        ready.totalCostLimit = 120 << 20
+        queue.maxConcurrentOperationCount = 8
+        queue.qualityOfService = .userInitiated
+    }
+
+    private static func key(_ address: String, _ side: Int) -> String { "\(side) \(address)" }
+
+    /// At once, if it is in memory.
+    func now(_ address: String, side: Int) -> CGImage? { ready.object(forKey: Self.key(address, side) as NSString) }
+
+    func picture(_ address: String, side: Int) async -> CGImage? {
+        guard !address.isEmpty else { return nil }
+        if let made = now(address, side: side) { return made }
+        let key = Self.key(address, side)
+        return await withCheckedContinuation { asker in
+            lock.lock()
+            let first = waiting[key] == nil
+            waiting[key, default: []].append(asker)
+            lock.unlock()
+            guard first else { return }
+            queue.addOperation {
+                let made = (try? Kept.data(address)).flatMap { Self.small($0, side: side) }
+                if let made { self.ready.setObject(made, forKey: key as NSString, cost: made.bytesPerRow * made.height) }
+                self.lock.lock()
+                let askers = self.waiting.removeValue(forKey: key) ?? []
+                self.lock.unlock()
+                askers.forEach { $0.resume(returning: made) }
+            }
+        }
+    }
+
+    /// Before it is on the screen.
+    func ahead(_ addresses: [String], side: Int) {
+        for address in addresses where now(address, side: side) == nil { Task { _ = await picture(address, side: side) } }
+    }
+
+    static func small(_ raw: Data, side: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(raw as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                                               kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary)
+    }
 }
 
 /// A page from the web becomes a small book; a link to a book is simply that book.

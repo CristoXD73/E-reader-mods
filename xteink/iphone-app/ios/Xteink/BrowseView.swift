@@ -36,6 +36,24 @@ struct BrowseView: View {
 
 // MARK: - Books
 
+/// A picture from the web that stays, once it was there.
+struct NetPicture<Holder: View>: View {
+    var address: String
+    var side: Int
+    var fill = false
+    @ViewBuilder var holder: () -> Holder
+    @State private var image: CGImage?
+
+    var body: some View {
+        Group {
+            if let image = image ?? PictureStore.shared.now(address, side: side) {
+                Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
+            } else { holder() }
+        }
+        .task(id: address) { image = await PictureStore.shared.picture(address, side: side) }
+    }
+}
+
 struct StoreView: View {
     struct Library: Codable, Hashable { var name: String; var url: String }
 
@@ -47,6 +65,8 @@ struct StoreView: View {
     @State private var trail: [Catalog.Shelf] = []
     @State private var what = ""
     @State private var busy = false
+    /// The next page is on its way: what is there stays as it is.
+    @State private var adds = false
     @State private var why = ""
     @State private var turn = 0
     @State private var shown: StoreBook?
@@ -97,16 +117,15 @@ struct StoreView: View {
                 }
 
                 LazyVGrid(columns: columns, spacing: 20) {
-                    ForEach(shelf.books) { book in
+                    ForEach(Array(shelf.books.enumerated()), id: \.element.id) { n, book in
                         Button { open(book) } label: { tile(book) }.buttonStyle(.plain)
+                            .onAppear { if n >= shelf.books.count - 9, !busy, why.isEmpty, !shelf.next.isEmpty { more() } }
                     }
                 }
                 .padding(.horizontal, 20)
-                .opacity(busy && !shelf.books.isEmpty ? 0.45 : 1)
+                .opacity(busy && !adds && !shelf.books.isEmpty ? 0.45 : 1)
 
-                if busy { ProgressView().tint(Look.sky).frame(maxWidth: .infinity, minHeight: 80) } else if !shelf.next.isEmpty {
-                    Pill("More books", wide: true) { more() }.padding(.horizontal, 20)
-                } else if shelf.books.isEmpty, why.isEmpty {
+                if busy { ProgressView().tint(Look.sky).frame(maxWidth: .infinity, minHeight: 80) } else if shelf.books.isEmpty, why.isEmpty {
                     Text("Nothing was found.").font(Look.font(17)).foregroundStyle(Look.quiet).padding(.horizontal, 20)
                 }
             }
@@ -160,7 +179,7 @@ struct StoreView: View {
 
     private func more() {
         let next = shelf.next, home = library != nil, before = shelf.books
-        load {
+        load(adding: true) {
             var page = try Catalog.look(next, home: home)
             let known = Set(before.map(\.id))
             page.books = before + page.books.filter { !known.contains($0.id) }
@@ -169,9 +188,10 @@ struct StoreView: View {
         }
     }
 
-    private func load(then: @escaping () -> Void = {}, _ work: @escaping () throws -> Catalog.Shelf) {
+    private func load(adding: Bool = false, then: @escaping () -> Void = {}, _ work: @escaping () throws -> Catalog.Shelf) {
         turn += 1
         let mine = turn
+        adds = adding
         busy = true; why = ""
         DispatchQueue.global(qos: .userInitiated).async {
             let found = Result { try work() }
@@ -209,7 +229,7 @@ struct Cover: View {
     var body: some View {
         Color.clear.aspectRatio(2 / 3, contentMode: .fit)
             .overlay {
-                AsyncImage(url: URL(string: book.cover)) { image in image.resizable().scaledToFill() } placeholder: { cloth }
+                NetPicture(address: book.cover, side: 500, fill: true) { cloth }
             }
             .clipShape(RoundedRectangle(cornerRadius: 5))
     }
@@ -255,138 +275,242 @@ private struct BookSheet: View {
 // MARK: - Wallpapers
 
 struct MuseumView: View {
-    @EnvironmentObject var model: AppModel
     @State private var theme = "Hokusai"
     @State private var what = ""
     @State private var works: [Museum.Work] = []
-    @State private var from = 0
-    @State private var more = false
-    @State private var busy = false
+    /// The page each collection comes to next. One that has no more is gone from here.
+    @State private var next: [Museum: Int] = [:]
+    @State private var waiting = 0
     @State private var why = ""
     @State private var turn = 0
-    @State private var shown: Museum.Work?
+    @State private var shown: String?
+
+    static let side = 700
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                SearchField(prompt: "Search the museum", text: $what) { theme = ""; load(fresh: true) }.padding(.horizontal, 20)
-                Chips(names: Museum.themes, chosen: theme, tint: Look.sky) { theme = $0; what = ""; load(fresh: true) }
-                HStack(alignment: .top, spacing: 14) {
-                    ForEach(0..<2, id: \.self) { side in
-                        LazyVStack(spacing: 14) {
-                            ForEach(Array(works.enumerated().filter { $0.offset % 2 == side }), id: \.element.id) { _, work in
-                                Button { shown = work } label: {
-                                    AsyncImage(url: URL(string: work.picture)) { image in image.resizable().scaledToFit() } placeholder: { Look.raised.frame(height: 220) }
-                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+        ZStack {
+            grid
+            if shown != nil { WorkFeed(works: works, at: $shown) { more() }.transition(.move(edge: .bottom)) }
+        }
+        .onAppear { if works.isEmpty { fresh() } }
+    }
+
+    private var grid: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    SearchField(prompt: "Search the museums", text: $what) { theme = ""; fresh() }.padding(.horizontal, 20)
+                    Chips(names: Museum.themes.map(\.name), chosen: theme, tint: Look.sky) { theme = $0; what = ""; fresh() }
+                    HStack(alignment: .top, spacing: 14) {
+                        ForEach(0..<2, id: \.self) { side in
+                            LazyVStack(spacing: 14) {
+                                ForEach(Array(works.enumerated().filter { $0.offset % 2 == side }), id: \.element.id) { n, work in
+                                    Button { withAnimation(.easeOut(duration: 0.25)) { shown = work.id } } label: {
+                                        Color.clear.aspectRatio(work.shape, contentMode: .fit)
+                                            .overlay { NetPicture(address: work.picture, side: Self.side, fill: true) { Look.raised } }
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("\(work.title), \(work.by)")
+                                    .id(work.id)
+                                    .onAppear { if n >= works.count - 12 { more() } }
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("\(work.title), \(work.by)")
                             }
                         }
                     }
+                    .padding(.horizontal, 20)
+                    if !why.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(why).font(Look.font(17)).foregroundStyle(Look.quiet)
+                            Pill("Try again") { works.isEmpty ? fresh() : more(again: true) }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                    if waiting > 0 { ProgressView().tint(Look.sky).frame(maxWidth: .infinity, minHeight: 80) } else if works.isEmpty, why.isEmpty {
+                        Text("Nothing was found.").font(Look.font(17)).foregroundStyle(Look.quiet).padding(.horizontal, 20)
+                    }
+                    Text("Free pictures from the Cleveland Museum of Art, the Wellcome Collection and NASA").font(Look.font(14)).foregroundStyle(Look.quiet).padding(.horizontal, 20)
                 }
-                .padding(.horizontal, 20)
-                if !why.isEmpty { Text(why).font(Look.font(17)).foregroundStyle(Look.quiet).padding(.horizontal, 20) }
-                if busy { ProgressView().tint(Look.sky).frame(maxWidth: .infinity, minHeight: 80) } else if more {
-                    Pill("More pictures", wide: true) { load(fresh: false) }.padding(.horizontal, 20)
-                } else if works.isEmpty, why.isEmpty { Text("Nothing was found.").font(Look.font(17)).foregroundStyle(Look.quiet).padding(.horizontal, 20) }
-                Text("Free pictures from the Cleveland Museum of Art").font(Look.font(14)).foregroundStyle(Look.quiet).padding(.horizontal, 20)
+                .padding(.bottom, 100)
             }
-            .padding(.bottom, 100)
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.immediately)
+            .onChange(of: shown) { was, now in if now == nil, let was { reader.scrollTo(was, anchor: .center) } }  // back where the swiping ended
         }
-        .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.immediately)
-        .onAppear { if works.isEmpty { load(fresh: true) } }
-        .sheet(item: $shown) { work in WorkSheet(work: work).environmentObject(model) }
     }
 
-    private func load(fresh: Bool) {
+    private var asked: [Museum: String] {
+        if let known = Museum.themes.first(where: { $0.name == theme }) { return known.ask }
+        return Dictionary(uniqueKeysWithValues: Museum.allCases.map { ($0, what) })
+    }
+
+    private func fresh() {
         turn += 1
-        let mine = turn, start = fresh ? 0 : from, words = theme.isEmpty ? what : theme
-        if fresh { works = [] }
-        busy = true; why = ""; more = false
-        DispatchQueue.global(qos: .userInitiated).async {
-            let found = Result { try Museum.look(words, from: start) }
-            DispatchQueue.main.async {
-                guard mine == turn else { return }
-                busy = false
-                from = start + 40
-                switch found {
-                case .success(let new):
-                    let known = Set(works.map(\.id))
-                    works += new.filter { !known.contains($0.id) }
-                    more = !new.isEmpty
-                case .failure(let error): why = error.localizedDescription
+        works = []; waiting = 0; why = ""
+        guard theme.isEmpty == false || !what.trimmingCharacters(in: .whitespaces).isEmpty else { theme = Museum.themes[0].name; return fresh() }
+        next = asked.mapValues { _ in 0 }
+        more()
+    }
+
+    /// All collections at once; each one's pictures are shown the moment they are there.
+    private func more(again: Bool = false) {
+        guard waiting == 0, again || why.isEmpty else { return }
+        why = ""
+        let mine = turn, before = works.count
+        for (museum, page) in next {
+            guard let words = asked[museum] else { continue }
+            waiting += 1
+            DispatchQueue.global(qos: .userInitiated).async {
+                let found = Result { try museum.look(words, page: page) }
+                DispatchQueue.main.async {
+                    guard mine == turn else { return }
+                    waiting -= 1
+                    switch found {
+                    case .success(let new):
+                        next[museum] = new.more ? page + 1 : nil
+                        let known = Set(works.map(\.id)), added = new.works.filter { !known.contains($0.id) }
+                        PictureStore.shared.ahead(added.prefix(12).map(\.picture), side: Self.side)
+                        works += added
+                        #if DEBUG
+                        if UserDefaults.standard.bool(forKey: "picture"), shown == nil { shown = works.first?.id }
+                        #endif
+                    case .failure(let error): why = error.localizedDescription
+                    }
+                    guard waiting == 0 else { return }
+                    // One silent collection does not matter while another one goes on.
+                    if works.count > before { why = "" } else if why.isEmpty, !next.isEmpty { more() }
                 }
             }
         }
     }
 }
 
-/// In colour as the museum shows it, and in the reader's four greys as it will look there.
-private struct WorkSheet: View {
+/// One picture fills the phone, the next is one swipe up, and there is always a next one.
+private struct WorkFeed: View {
+    var works: [Museum.Work]
+    @Binding var at: String?
+    var more: () -> Void
+
+    @State private var here: String?
+
+    init(works: [Museum.Work], at: Binding<String?>, more: @escaping () -> Void) {
+        self.works = works; _at = at; self.more = more
+        _here = State(initialValue: at.wrappedValue)
+    }
+
+    var body: some View {
+        ScrollView(.vertical) {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(works.enumerated()), id: \.element.id) { n, work in
+                    WorkPage(work: work)
+                        .containerRelativeFrame([.horizontal, .vertical])
+                        .id(work.id)
+                        .onAppear {
+                            if n >= works.count - 6 { more() }
+                            PictureStore.shared.ahead(works.dropFirst(n + 1).prefix(3).map(\.picture), side: MuseumView.side)
+                        }
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $here)
+        .scrollIndicators(.hidden)
+        .ignoresSafeArea(edges: .bottom)
+        .background(Look.ink.ignoresSafeArea(edges: .bottom))
+        #if os(iOS)
+        .sensoryFeedback(.selection, trigger: here)
+        #endif
+        .overlay(alignment: .topLeading) {
+            Button { withAnimation(.easeOut(duration: 0.25)) { at = nil } } label: {
+                Image(systemName: "chevron.left").font(.system(size: 17, weight: .medium)).foregroundStyle(Look.bone).frame(width: 44, height: 44).background(Look.raised, in: Circle())
+            }
+            .buttonStyle(.plain).padding(.leading, 16).padding(.top, 6).accessibilityLabel("Back to all pictures")
+        }
+        .onChange(of: here) { _, now in if let now, at != nil { at = now } }
+    }
+}
+
+/// In colour as the museum shows it; a touch shows the reader's four greys instead.
+private struct WorkPage: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
     var work: Museum.Work
     @State private var raw: Data?
     @State private var look: Data?
+    @State private var grey = false
     @State private var why = ""
 
     var body: some View {
-        VStack(spacing: 16) {
-            HStack(alignment: .center, spacing: 16) {
-                AsyncImage(url: URL(string: work.picture)) { image in image.resizable().scaledToFit() } placeholder: { ProgressView().tint(Look.sky) }
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .frame(maxWidth: .infinity)
-                Group {
-                    if let look, let image = ControlView.image(look) { image.resizable().scaledToFit() } else if why.isEmpty { ProgressView().tint(Look.sky) } else { Text(why).font(Look.font(15)) }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .bottom, spacing: 14) {
+                picture.frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 18) {
+                    button("moon.fill", "Sleep screen", ready: raw != nil) { send(sleep: true) }
+                    button("paperplane.fill", "Send", ready: raw != nil) { send(sleep: false) }
+                    button(grey ? "paintpalette.fill" : "circle.lefthalf.filled", grey ? "Colour" : "On reader", ready: true) { grey.toggle() }
                 }
-                .aspectRatio(3 / 5, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-                .padding(5).padding(.bottom, 14)
-                .background(.black, in: RoundedRectangle(cornerRadius: 11))
-                .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Look.bone.opacity(0.2)))
-                .frame(maxWidth: .infinity)
-                .accessibilityLabel("How it looks on the reader")
+                .frame(width: 66)
             }
-            .frame(maxHeight: 330)
-            .padding(.top, 34)
-            VStack(spacing: 4) {
-                Text(work.title).font(Look.font(20)).lineLimit(3)
-                Text(work.by).font(Look.font(16)).foregroundStyle(Look.quiet).lineLimit(2)
-            }
-            .multilineTextAlignment(.center)
-            Spacer(minLength: 0)
-            Group {
-                Pill("Use as sleep screen", tint: Look.sky, wide: true) { send(sleep: true) }
-                Pill("Send to wallpapers", wide: true) { send(sleep: false) }
-            }
-            .disabled(raw == nil).opacity(raw == nil ? 0.45 : 1)
+            Text(work.title).font(Look.font(24, .medium)).lineLimit(2).padding(.top, 16)
+            Text(why.isEmpty ? work.by : why).font(Look.font(16)).foregroundStyle(Look.quiet).lineLimit(1).padding(.top, 2)
         }
-        .padding(.horizontal, 24).padding(.bottom, 16)
         .foregroundStyle(Look.bone)
+        .padding(.horizontal, 18).padding(.top, 60).padding(.bottom, 112)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Look.ink.ignoresSafeArea())
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .onAppear(perform: fetch)
+        .contentShape(Rectangle())
+        .task { await fetch() }
+    }
+
+    private var picture: some View {
+        Group {
+            if grey {
+                Group { if let look, let image = ControlView.image(look) { image.resizable().scaledToFit() } else { Color.white.overlay { ProgressView().tint(Look.ink) } } }
+                    .aspectRatio(3 / 5, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .padding(6).padding(.bottom, 18)
+                    .background(.black, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Look.bone.opacity(0.2)))
+            } else {
+                NetPicture(address: work.picture, side: MuseumView.side) { Look.raised.aspectRatio(work.shape, contentMode: .fit).overlay { ProgressView().tint(Look.sky) } }
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { grey.toggle() }
+        .accessibilityLabel(grey ? "How it looks on the reader" : work.title)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func button(_ icon: String, _ words: String, ready: Bool, action: @escaping () -> Void) -> some View {
+        VStack(spacing: 5) {
+            Button(action: action) { Image(systemName: icon).font(.system(size: 21, weight: .medium)) }
+                .buttonStyle(KeyStyle(shape: .init(cornerRadius: 28), resting: Look.raised, words: Look.sky, lit: Look.bone))
+                .frame(width: 56, height: 56)
+                .accessibilityLabel(words)
+            Text(words).font(Look.font(13, .medium)).multilineTextAlignment(.center).lineLimit(2).accessibilityHidden(true)
+        }
+        .disabled(!ready).opacity(ready ? 1 : 0.4)
     }
 
     private var name: String { String(FileFit.fileName(work.title).prefix(60)) + ".jpg" }
 
-    private func fetch() {
-        let url = work.picture, name = name
-        DispatchQueue.global(qos: .userInitiated).async {
-            let made = Result { () throws -> (Data, Data) in
-                let data = try Net.get(url, most: 30 << 20).data
-                return (data, try FileFit.fit(name: name, data: data).look)
+    /// Someone who swipes on quickly does not wait for it.
+    private func fetch() async {
+        guard raw == nil else { return }
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+        let url = work.large, name = name
+        let made = await withCheckedContinuation { (go: CheckedContinuation<Result<(Data, Data), Error>, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                go.resume(returning: Result { () throws -> (Data, Data) in
+                    let data = try Kept.data(url)
+                    return (data, try FileFit.fit(name: name, data: data).look)
+                })
             }
-            DispatchQueue.main.async {
-                switch made {
-                case .success(let (data, seen)): raw = data; look = seen
-                case .failure(let error): why = error.localizedDescription
-                }
-            }
+        }
+        switch made {
+        case .success(let (data, seen)): raw = data; look = seen; why = ""
+        case .failure(let error): why = error.localizedDescription
         }
     }
 
@@ -394,14 +518,31 @@ private struct WorkSheet: View {
         guard let raw else { return }
         let name = name
         model.take(work.title, sleep: sleep) { [(name, raw)] }
-        dismiss()
     }
 }
 
 // MARK: - Typefaces
 
+/// Every typeface drawn with itself. The files are fetched once and used again for sending.
+@MainActor
+final class Faces: ObservableObject {
+    static let shared = Faces()
+    @Published private(set) var known: [String: CTFontDescriptor] = [:]
+    private var asked: Set<String> = []
+
+    func want(_ font: FreeFont) {
+        guard asked.insert(font.id).inserted else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let face = (try? font.file()).flatMap(FreeFont.face)
+            DispatchQueue.main.async { if let face { self.known[font.id] = face } else { self.asked.remove(font.id) } }
+        }
+    }
+}
+
 struct FontsView: View {
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var faces = Faces.shared
+    @ScaledMetric private var scale = 1.0
     @State private var asked: Set<String> = []
 
     var body: some View {
@@ -410,21 +551,28 @@ struct FontsView: View {
                 Text("Choose them on the reader under Settings, Reader, Text Settings.").font(Look.font(16)).foregroundStyle(Look.quiet).padding(.bottom, 10)
                 ForEach(FreeFont.all) { font in
                     HStack(spacing: 14) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(font.name).font(Look.font(20))
-                            Text(font.about).font(Look.font(15)).foregroundStyle(Look.quiet)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(font.name).font(type(font, 25))
+                            Text(font.about).font(type(font, 17)).foregroundStyle(Look.quiet)
                         }
+                        .opacity(faces.known[font.id] == nil ? 0.35 : 1)
+                        .animation(.easeOut(duration: 0.2), value: faces.known[font.id] == nil)
                         Spacer(minLength: 0)
                         if asked.contains(font.id) { Image(systemName: "checkmark").foregroundStyle(Look.sky).frame(width: 60).accessibilityLabel("Asked for") } else {
                             Pill("Send") { asked.insert(font.id); model.take(font.name) { try font.fetch() } }.accessibilityLabel("Send \(font.name)")
                         }
                     }
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 14)
+                    .onAppear { faces.want(font) }
                     Rectangle().fill(Look.bone.opacity(0.1)).frame(height: 1)
                 }
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 100)
         }
         .scrollIndicators(.hidden)
+    }
+
+    private func type(_ font: FreeFont, _ size: CGFloat) -> Font {
+        faces.known[font.id].map { Font(CTFontCreateWithFontDescriptor($0, size * scale, nil)) } ?? Look.font(size * 0.85)
     }
 }

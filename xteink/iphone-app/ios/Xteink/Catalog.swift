@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 
 struct StoreBook: Identifiable, Hashable {
@@ -127,28 +128,82 @@ enum Catalog {
     }
 }
 
-/// Pictures out of copyright, from the Cleveland Museum of Art's open collection (CC0).
-enum Museum {
-    struct Work: Identifiable, Hashable { var id: Int; var title: String; var by: String; var picture: String; var large: String }
+/// Free pictures of three collections. Each has its own server, and they are asked at the same time.
+enum Museum: String, CaseIterable {
+    case cleveland, wellcome, nasa
 
-    static let themes = ["Hokusai", "Hiroshige", "Moon", "Landscape", "Sea", "Flowers", "Birds", "Cat", "Skull", "Night", "Architecture", "Portrait"]
+    /// `picture` is for lists, `large` for the reader. `shape` is width by height.
+    struct Work: Identifiable, Hashable { var id: String; var title: String; var by: String; var picture: String; var large: String; var shape: Double }
+    struct Page { var works: [Work]; var more: Bool }
+    struct Theme { var name: String; var ask: [Museum: String] }
 
-    static func look(_ what: String, from: Int) throws -> [Work] {
-        var parts = URLComponents(string: "https://openaccess-api.clevelandart.org/api/artworks/")!
-        parts.queryItems = [("q", what), ("cc0", "1"), ("has_image", "1"), ("limit", "40"), ("skip", String(from)), ("fields", "id,title,creators,images")].map { URLQueryItem(name: $0.0, value: $0.1) }
-        let page = try Net.get(parts.url!.absoluteString)
-        return try works(page.data)
+    /// Every subject goes to the collections that are good at it.
+    static let themes: [Theme] = [
+        Theme(name: "Hokusai", ask: [.cleveland: "Hokusai"]), Theme(name: "Hiroshige", ask: [.cleveland: "Hiroshige"]),
+        Theme(name: "Moon", ask: [.cleveland: "moon", .nasa: "full moon"]), Theme(name: "Space", ask: [.nasa: "nebula"]), Theme(name: "Galaxies", ask: [.nasa: "galaxy"]),
+        Theme(name: "Landscape", ask: [.cleveland: "landscape"]), Theme(name: "Sea", ask: [.cleveland: "sea", .wellcome: "sea"]),
+        Theme(name: "Flowers", ask: [.cleveland: "flowers", .wellcome: "botanical flower"]), Theme(name: "Birds", ask: [.cleveland: "birds", .wellcome: "birds engraving"]),
+        Theme(name: "Cat", ask: [.cleveland: "cat"]), Theme(name: "Skull", ask: [.wellcome: "skull", .cleveland: "skull"]), Theme(name: "Anatomy", ask: [.wellcome: "anatomy"]),
+        Theme(name: "Saturn", ask: [.nasa: "saturn"]), Theme(name: "Night", ask: [.cleveland: "night"]), Theme(name: "Architecture", ask: [.cleveland: "architecture"]),
+        Theme(name: "Portrait", ask: [.cleveland: "portrait"])
+    ]
+
+    private static let count = 40
+
+    /// `page` counts from 0.
+    func look(_ what: String, page: Int) throws -> Page {
+        let address: String, ask: [(String, String)]
+        switch self {
+        case .cleveland:
+            address = "https://openaccess-api.clevelandart.org/api/artworks/"
+            ask = [("q", what), ("cc0", "1"), ("has_image", "1"), ("limit", String(Self.count)), ("skip", String(page * Self.count)), ("fields", "id,title,creators,images")]
+        case .wellcome:
+            address = "https://api.wellcomecollection.org/catalogue/v2/images"
+            ask = [("query", what), ("pageSize", String(Self.count)), ("page", String(page + 1)), ("locations.license", "pdm,cc-0")]
+        case .nasa:
+            address = "https://images-api.nasa.gov/search"
+            ask = [("q", what), ("media_type", "image"), ("page_size", String(Self.count)), ("page", String(page + 1))]
+        }
+        var parts = URLComponents(string: address)!
+        parts.queryItems = ask.map { URLQueryItem(name: $0.0, value: $0.1) }
+        // A plus sign would be read as a space.
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return try read(Net.get(parts.url!.absoluteString, wait: 12).data)
     }
 
-    static func works(_ raw: Data) throws -> [Work] {
-        guard let all = (try? JSONSerialization.jsonObject(with: raw) as? [String: Any])?["data"] as? [[String: Any]] else { throw FitError("The museum does not answer right now.") }
-        return all.compactMap { one in
-            guard let id = (one["id"] as? NSNumber)?.intValue, let images = one["images"] as? [String: Any], let web = images["web"] as? [String: Any], let url = web["url"] as? String else { return nil }
-            func number(_ key: String) -> Double { Double("\(web[key] ?? "")") ?? 0 }
-            // Wide pictures lose too much on a tall screen.
-            guard number("width") <= number("height") * 1.25 else { return nil }
+    /// Wide pictures lose too much on a tall screen and are left out.
+    func read(_ raw: Data) throws -> Page {
+        guard let top = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { throw FitError("The collection does not answer right now.") }
+        let rows: [[String: Any]]?
+        switch self {
+        case .cleveland: rows = top["data"] as? [[String: Any]]
+        case .wellcome: rows = top["results"] as? [[String: Any]]
+        case .nasa: rows = (top["collection"] as? [String: Any])?["items"] as? [[String: Any]]
+        }
+        guard let rows else { throw FitError("The collection does not answer right now.") }
+        return Page(works: rows.compactMap(work).filter { $0.shape > 0.2 && $0.shape <= 1.25 }, more: rows.count == Self.count)
+    }
+
+    private func work(_ one: [String: Any]) -> Work? {
+        func number(_ any: Any?) -> Double { Double("\(any ?? "")") ?? 0 }
+        switch self {
+        case .cleveland:
+            guard let id = one["id"] as? NSNumber, let web = (one["images"] as? [String: Any])?["web"] as? [String: Any], let url = web["url"] as? String, number(web["height"]) > 0 else { return nil }
             let by = ((one["creators"] as? [[String: Any]])?.first?["description"] as? String ?? "").components(separatedBy: " (").first ?? ""
-            return Work(id: id, title: one["title"] as? String ?? "Untitled", by: by, picture: url, large: (images["print"] as? [String: Any])?["url"] as? String ?? url)
+            return Work(id: "c\(id)", title: one["title"] as? String ?? "Untitled", by: by, picture: url, large: url, shape: number(web["width"]) / number(web["height"]))
+        case .wellcome:
+            guard let id = one["id"] as? String, let info = (one["thumbnail"] as? [String: Any])?["url"] as? String, info.hasSuffix("/info.json") else { return nil }
+            let at = String(info.dropLast("/info.json".count))
+            return Work(id: "w\(id)", title: (one["source"] as? [String: Any])?["title"] as? String ?? "Untitled", by: "Wellcome Collection",
+                        picture: at + "/full/500,/0/default.jpg", large: at + "/full/1000,/0/default.jpg", shape: number(one["aspectRatio"]))
+        case .nasa:
+            guard let about = (one["data"] as? [[String: Any]])?.first, let id = about["nasa_id"] as? String else { return nil }
+            let sizes = (one["links"] as? [[String: Any]] ?? []).compactMap { link -> (String, Double, Double)? in
+                guard let url = link["href"] as? String, url.lowercased().hasSuffix(".jpg"), number(link["height"]) > 0, number(link["width"]) > 0 else { return nil }
+                return (url, number(link["width"]), number(link["height"]))
+            }.sorted { $0.1 < $1.1 }
+            guard let small = sizes.first(where: { $0.1 >= 400 }) ?? sizes.last, let big = sizes.first(where: { $0.1 >= 700 && $0.2 >= 800 }) ?? sizes.last else { return nil }
+            return Work(id: "n" + id, title: about["title"] as? String ?? "Untitled", by: "NASA", picture: small.0, large: big.0, shape: small.1 / small.2)
         }
     }
 }
@@ -177,10 +232,12 @@ struct FreeFont: Identifiable {
         FreeFont(name: "Courier Prime", folder: "courierprime", start: "CourierPrime", about: "A typewriter")
     ]
 
-    func fetch() throws -> [(name: String, data: Data)] {
-        try styles.map { style in
-            let file = "\(start)-\(style).ttf"
-            return (file, try Net.get("https://raw.githubusercontent.com/google/fonts/main/ofl/\(folder)/\(file)", wait: 40).data)
-        }
+    func fetch() throws -> [(name: String, data: Data)] { try styles.map { ("\(start)-\($0).ttf", try file($0)) } }
+
+    /// Never on the main thread.
+    func file(_ style: String = "Regular") throws -> Data {
+        try Kept.data("https://raw.githubusercontent.com/google/fonts/main/ofl/\(folder)/\(start)-\(style).ttf", wait: 40)
     }
+
+    static func face(_ data: Data) -> CTFontDescriptor? { CTFontManagerCreateFontDescriptorFromData(data as CFData) }
 }

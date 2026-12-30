@@ -12,10 +12,26 @@ struct ReadingLog: Codable, Equatable {
     var reading = Reading()
     var at: Double = 0
 
+    private static func word(in row: [String: Any]) -> String? {
+        let word = (row["headword"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? row["word"] as? String
+        return word?.isEmpty == false ? word : nil
+    }
+
+    /// The reader's list without some words. Every other line stays exactly as it was.
+    static func without(_ gone: Set<String>, _ raw: Data) -> Data {
+        var out = Data()
+        for line in raw.split(separator: 10) {
+            if let row = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any], let word = word(in: row), gone.contains(word) { continue }
+            out.append(contentsOf: line)
+            out.append(10)
+        }
+        return out
+    }
+
     static func words(_ raw: Data) -> [Word] {
         var out: [Word] = []
         for row in rows(raw) {
-            guard let word = (row["headword"] as? String).flatMap({ $0.isEmpty ? nil : $0 }) ?? row["word"] as? String, !word.isEmpty else { continue }
+            guard let word = word(in: row) else { continue }
             let plain = (row["definition"] as? String ?? "").replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
             let means = HTMLText.decode(plain).split(whereSeparator: \.isWhitespace).joined(separator: " ")
             out.removeAll { $0.word == word }
@@ -102,19 +118,59 @@ final class ReadingStore: ObservableObject {
 
     /// Never on the main thread.
     func fetch(_ search: ReaderHub.Search) throws {
-        let new = try ReaderHub.shared.run(search) { link -> ReadingLog in
+        let gone = DispatchQueue.main.sync { self.gone }
+        var new = try ReaderHub.shared.run(search) { link -> ReadingLog in
             func file(_ path: String) throws -> Data {
                 do { return try link.get(path) } catch {
                     if link.isBroken { throw error }
                     return Data()  // there is none yet
                 }
             }
-            return ReadingLog(words: ReadingLog.words(try file("/vocabulary.jsonl")), highlights: ReadingLog.highlights(try file("/My Clippings.txt")),
+            return ReadingLog(words: ReadingLog.words(try Self.takeOff(link, gone, try file(Self.wordsFile))), highlights: ReadingLog.highlights(try file("/My Clippings.txt")),
                               reading: ReadingLog.reading(try file("/.crosspoint/reading_sessions.jsonl")), at: Date().timeIntervalSince1970)
         }
+        DispatchQueue.main.sync {
+            self.gone.subtract(gone)
+            new.words.removeAll { self.gone.contains($0.word) }  // deleted while this was on its way
+            self.log = new
+            self.keep()
+        }
+    }
+
+    private func keep() {
         try? FileManager.default.createDirectory(at: Self.file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(new).write(to: Self.file, options: .atomic)
-        DispatchQueue.main.async { self.log = new }
+        try? JSONEncoder().encode(log).write(to: Self.file, options: .atomic)
+    }
+
+    // MARK: Deleting words
+
+    private static let wordsFile = "/vocabulary.jsonl"
+
+    /// Deleted here, but still on the reader because it slept. They go the next time the two meet.
+    private var gone: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "goneWords") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "goneWords") }
+    }
+
+    func forget(_ words: Set<String>, done: @escaping (String) -> Void) {
+        gone.formUnion(words)
+        log.words.removeAll { words.contains($0.word) }
+        keep()
+        let all = gone
+        DispatchQueue.global(qos: .userInitiated).async {
+            let there = (try? ReaderHub.shared.run(.quick) { link in _ = try Self.takeOff(link, all, try link.get(Self.wordsFile)) }) != nil
+            DispatchQueue.main.async {
+                if there { self.gone.subtract(all) }
+                done(there ? "Deleted" : "Deleted here. The reader follows when it is awake.")
+            }
+        }
+    }
+
+    private static func takeOff(_ link: X4Link, _ gone: Set<String>, _ raw: Data) throws -> Data {
+        guard !gone.isEmpty, ReadingLog.words(raw).contains(where: { gone.contains($0.word) }) else { return raw }
+        let rest = ReadingLog.without(gone, raw)
+        if rest.isEmpty { _ = try link.ask("remove", extra: ["path": wordsFile]) } else { try link.put(rest, path: wordsFile) }
+        return rest
     }
 }
 

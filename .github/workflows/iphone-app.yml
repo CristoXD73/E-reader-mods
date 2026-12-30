@@ -75,6 +75,8 @@ jobs:
           shot studio -tab make -tool studio
           xcrun simctl privacy "$id" grant location "$app"
           shot me -tab me
+          shot words -tab me -word susurrus
+          shot picture -tab browse -browse Wallpapers -picture 1
           shot files -tab me -under files
           shot link -tab me -under link
           shot find -tab me -under find

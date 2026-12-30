@@ -147,6 +147,7 @@ private struct Reel: View {
         .padding(.bottom, 112)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(show.tint)
+        .contentShape(Rectangle())
         .task(id: playing && !paused && !still ? frame : -1) {
             guard playing, !paused, !still, show.frames.count > 1 else { return }
             try? await Task.sleep(for: .seconds(frame == show.frames.count - 1 ? show.pace + 1.2 : show.pace))
@@ -183,12 +184,14 @@ private struct Reel: View {
         }
         .aspectRatio(69 / 111.4 * 0.97, contentMode: .fit)
         .overlay(alignment: .top) { bars.padding(.horizontal, 6).offset(y: -14) }
-        .contentShape(Rectangle())
-        .onTapGesture { paused.toggle() }
-        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
-            guard abs(drag.translation.width) > abs(drag.translation.height) * 1.4 else { return }
-            turn(drag.translation.width < 0 ? 1 : -1)
-        })
+        // Only touches here, no dragging: a finger that moves always belongs to the swipe to the next app.
+        .overlay {
+            HStack(spacing: 0) {
+                Color.clear.contentShape(Rectangle()).onTapGesture { turn(-1) }
+                Color.clear.contentShape(Rectangle()).onTapGesture { paused.toggle() }
+                Color.clear.contentShape(Rectangle()).onTapGesture { turn(1) }
+            }
+        }
         .overlay {
             if paused {
                 Image(systemName: "play.fill").font(.system(size: 34)).foregroundStyle(Look.bone).frame(width: 78, height: 78)
