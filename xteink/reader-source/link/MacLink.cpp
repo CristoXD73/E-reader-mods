@@ -1032,7 +1032,19 @@ bool doStatus() {
   return reply(doc);
 }
 
+struct DownloadsRest {
+  DownloadsRest() { manga::worker::hold(true); }
+  ~DownloadsRest() { manga::worker::hold(false); }
+};
+
 bool doUpdate(const char* path) {
+  // Writing the program stops everything for moments; with a download beside it the watchdog restarts the reader.
+  const DownloadsRest rest;
+  for (const uint32_t from = millis(); !manga::worker::still();) {
+    if (millis() - from > 25000) return fail("a download does not end; try again");
+    resetTaskWatchdogIfSubscribed();
+    delay(10);
+  }
 #ifdef SIMULATOR
   (void)path;
   return fail("the simulator has no program slots");

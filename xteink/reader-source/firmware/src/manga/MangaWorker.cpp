@@ -82,9 +82,21 @@ void loadQueue() {
     if (queueLoaded) return;
     queueLoaded = true;
   }
-  if (!Storage.exists(QUEUE)) return;
+  // Not readFile(): it refuses more than 50000 bytes, and a long list has more. The .bak is there when a write was cut off.
+  const std::string from = Storage.exists(QUEUE) ? QUEUE : std::string(QUEUE) + ".bak";
+  if (!Storage.exists(from.c_str())) return;
+  std::string text;
+  if (!Storage.readFileToString("MANGA", from, 2 * 1024 * 1024, text)) {
+    LOG_ERR("MANGA", "The list of downloads cannot be read now");
+    std::lock_guard<std::mutex> lock(guard);
+    queueLoaded = false;  // tried again later
+    return;
+  }
   JsonDocument doc(BigJson::instance());
-  if (deserializeJson(doc, Storage.readFile(QUEUE))) return;
+  if (deserializeJson(doc, text)) {
+    LOG_ERR("MANGA", "The list of downloads is damaged");
+    return;
+  }
   std::lock_guard<std::mutex> lock(guard);
   for (const JsonObjectConst from : doc.as<JsonArrayConst>()) {
     Download d;

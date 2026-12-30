@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "activities/UiTabListActivity.h"
+#include "components/GreyCovers.h"
 #include "components/OptionPopup.h"
 #include "manga/MangaCatalogs.h"
 #include "manga/MangaStore.h"
@@ -21,6 +22,7 @@ class MangaActivity final : public UiTabListActivity {
   MangaActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, int tab = LIBRARY);
 
   void onEnter() override;
+  void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
 
@@ -71,7 +73,8 @@ class MangaActivity final : public UiTabListActivity {
   int shelfPages = 1;
   int perPage = COLUMNS * 3;
 
-  std::map<std::string, manga::Picture> covers;  // of the page of the library that is shown
+  std::vector<int> boards;  // where the boards of the shelf are
+  std::map<std::string, greycovers::Cover> covers;  // of the page of the library that is shown
   std::set<std::string> noCover;                 // cannot be made now
   manga::worker::TicketPtr coverTicket;
   std::string coverFor;

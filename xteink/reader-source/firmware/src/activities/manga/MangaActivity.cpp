@@ -18,6 +18,7 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/settings/OpdsServerListActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/SoftInk.h"
 #include "components/UITheme.h"
 
 namespace fui = freeink::ui;
@@ -46,6 +47,27 @@ enum Setting {
   SETTING_COUNT
 };
 
+constexpr int BOARD = 9;  // the board a row of manga stands on
+
+// A bound book: a dark spine with a crease beside it, and a thin line around everything.
+void bind(Picture& p) {
+  const auto set = [&p](const int x, const int y, const int grey) {
+    uint8_t& four = p.data.get()[p.rowBytes * y + x / 4];
+    const int shift = 6 - x % 4 * 2;
+    four = static_cast<uint8_t>((four & ~(3 << shift)) | grey << shift);
+  };
+  for (int y = 0; y < p.height; ++y) {
+    for (int x = 0; x < 3; ++x) set(x, y, 0);
+    set(3, y, 1);
+    set(4, y, 2);
+    set(p.width - 1, y, 0);
+  }
+  for (int x = 0; x < p.width; ++x) {
+    set(x, 0, 0);
+    set(x, p.height - 1, 0);
+  }
+}
+
 bool contains(const std::string& text, const std::string& part) {
   return std::search(text.begin(), text.end(), part.begin(), part.end(), [](const unsigned char a, const unsigned char b) {
            return std::tolower(a) == std::tolower(b);
@@ -73,6 +95,12 @@ void MangaActivity::onEnter() {
   reload();
   wasOnline = worker::online();
   worker::retry();
+}
+
+void MangaActivity::onExit() {
+  greycovers::clear();
+  softink::leave();
+  UiTabListActivity::onExit();
 }
 
 void MangaActivity::reload() {
@@ -142,6 +170,8 @@ void MangaActivity::buildScreen(UiScreen& screen) {
 }
 
 void MangaActivity::buildLibrary(UiScreen& screen) {
+  greycovers::clear();
+  boards.clear();
   const auto& theme = screen.theme();
   auto& target = screen.target();
   constexpr int16_t BAR = 48;
@@ -181,7 +211,7 @@ void MangaActivity::buildLibrary(UiScreen& screen) {
   grid.gap = 4;
   grid.titleText = theme.smallText;
   grid.titleText.maxLines = 2;
-  grid.labelGap = 5;
+  grid.labelGap = BOARD + 6;  // the names are below the board
   grid.labelHeight = static_cast<int16_t>(2 * target.lineHeight(grid.titleText.font));
   grid.labelFollowsCover = true;
   grid.coverSize = {worker::COVER_WIDTH, worker::COVER_HEIGHT};
@@ -206,6 +236,13 @@ void MangaActivity::buildLibrary(UiScreen& screen) {
   grid.coverPainter = [](fui::DrawTarget& target, const fui::Rect rect, const fui::CoverGridItem&, const uint16_t index,
                          void* user) {
     auto* self = static_cast<MangaActivity*>(user);
+    const GfxRenderer& r = self->renderer;
+    if (index % COLUMNS == 0) self->boards.push_back(rect.y + rect.height);
+    if (softink::on() && index < self->shelf.size()) {
+      // What the book throws on the wall behind it.
+      softink::fill(r, rect.x + rect.width, rect.y + 5, 3, rect.height - 5, 0.17f);
+      softink::fill(r, rect.x + rect.width + 3, rect.y + 8, 3, rect.height - 8, softink::GREY);
+    }
     if (index >= self->shelf.size()) {
       target.fill(rect, fui::Paint::solid(fui::Color::White));
       self->renderer.drawRect(rect.x, rect.y, rect.width, rect.height);
@@ -215,7 +252,8 @@ void MangaActivity::buildLibrary(UiScreen& screen) {
       return true;
     }
     const Series& s = self->shelf[index];
-    if (!self->drawCover(index, rect.x, rect.y)) {
+    const bool covered = self->drawCover(index, rect.x, rect.y);
+    if (!covered) {
       // Its name takes the place of a cover.
       target.fill(rect, fui::Paint::solid(fui::Color::White));
       const auto lines = self->renderer.wrappedText(uiScaleSpec().bodyFontId, s.name.c_str(), rect.width - 16, 5);
@@ -224,19 +262,30 @@ void MangaActivity::buildLibrary(UiScreen& screen) {
         self->renderer.drawText(uiScaleSpec().bodyFontId, rect.x + 8, y, line.c_str());
         y += self->renderer.getLineHeight(uiScaleSpec().bodyFontId);
       }
+      self->renderer.drawRect(rect.x, rect.y, rect.width, rect.height);
+      self->renderer.fillRect(rect.x, rect.y, 3, rect.height);
     }
-    self->renderer.drawRect(rect.x, rect.y, rect.width, rect.height);
     if (s.unread > 0) {
       // How many chapters are left to read.
       char left[8];
       snprintf(left, sizeof(left), "%u", s.unread);
       const int width = self->renderer.getTextWidth(SMALL_FONT_ID, left) + 12, high = self->renderer.getLineHeight(SMALL_FONT_ID) + 2;
+      if (covered) greycovers::spare(rect.x + rect.width - width, rect.y, width, high);
       self->renderer.fillRect(rect.x + rect.width - width, rect.y, width, high);
       self->renderer.drawText(SMALL_FONT_ID, rect.x + rect.width - width + 6, rect.y + 1, left, false);
     }
     return true;
   };
   fui::coverGrid(screen.frame(), fui::Rect{static_cast<int16_t>(body.x + 14), body.y, static_cast<int16_t>(body.width - 28), body.height}, grid);
+  // The boards, from side to side; last, because each manga empties its place first. The edge catches the light.
+  const int wide = renderer.getScreenWidth() - 28;
+  for (const int y : boards) {
+    softink::fill(renderer, 14, y, wide, 1, 0);
+    softink::fill(renderer, 14, y + BOARD - 3, wide, 1, 0);
+    if (!softink::on()) continue;
+    softink::fill(renderer, 14, y + 1, wide, BOARD - 4, softink::GREY);
+    softink::fill(renderer, 18, y + BOARD - 2, wide - 8, 2, softink::GREY);
+  }
 }
 
 bool MangaActivity::drawCover(const int index, const int x, const int y) {
@@ -246,13 +295,10 @@ bool MangaActivity::drawCover(const int index, const int x, const int y) {
     Picture cover;
     if (!worker::readCover(shelf[index], cover)) return false;
     if (static_cast<int>(covers.size()) >= perPage * 2) covers.clear();
-    it = covers.emplace(mark, std::move(cover)).first;
+    bind(cover);
+    it = covers.emplace(mark, std::make_shared<const Picture>(std::move(cover))).first;
   }
-  const Picture& cover = it->second;
-  const bool dark = SETTINGS.screenInverted != 0;  // the panel turns everything over: a cover stays as it is
-  for (int row = 0; row < cover.height; ++row)
-    for (int column = 0; column < cover.width; ++column)
-      if ((cover.at(column, row) < 2) != dark) renderer.drawPixel(x + column, y + row);
+  greycovers::place(renderer, it->second, x, y);
   return true;
 }
 
@@ -336,10 +382,17 @@ void MangaActivity::fillRow(const int row, fui::ListItem& item) {
 void MangaActivity::render(RenderLock&& lock) {
   if (popup.isActive() && behind != popup.number()) {
     behind = popup.number();
+    greycovers::clear();
     drawList();
   }
   if (popup.processRender(renderer, mappedInput)) return;
-  UiListActivity::render(std::move(lock));
+  greycovers::clear();
+  if (tab != LIBRARY) return UiListActivity::render(std::move(lock));
+  {
+    const softink::Scope soft(renderer);
+    drawList();
+  }
+  if (!greycovers::show(renderer)) renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
 
 // ---------------------------------------------------------------------------------------------------- doing
@@ -363,7 +416,9 @@ void MangaActivity::nextCover() {
   if (coverTicket) {
     if (!coverTicket->done) return;
     if (!coverTicket->good) noCover.insert(coverFor);
-    const bool here = tab == LIBRARY && coverTicket->good;
+    bool here = false;  // on the page that is shown
+    for (int i = shelfPage * perPage; i < std::min<int>(shelf.size(), (shelfPage + 1) * perPage); ++i)
+      here = here || (tab == LIBRARY && coverTicket->good && shelf[i].mark() == coverFor);
     coverTicket.reset();
     if (here) requestUpdate();
   }
