@@ -662,6 +662,7 @@ void enterDeepSleep(bool fromTimeout = false) {
 
   halTiltSensor.deepSleep();
   display.deepSleep();
+  maclink::settleDownloads();
   Storage.prepareForDeepSleep();
   step("asleep");
 
@@ -1288,11 +1289,12 @@ void loop() {
     }
   }
   idleDisplayWhileAwake();
-  if (userInput || activityManager.preventAutoSleep() || maclink::busy() || manga::worker::working() || debugWifiConnecting ||
+  if (userInput || activityManager.preventAutoSleep() || maclink::busy() || debugWifiConnecting ||
       (debugWebServer && debugWebServer->isRunning())) {
     lastActivityTime = millis();         // Reset inactivity timer
     powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity
   }
+  if (manga::worker::working()) powerManager.setPowerSaving(false);  // it may fall asleep over it: the downloads go on behind the sleep picture
 
   static bool screenshotButtonsReleased = true;
   static bool screenshotComboActive = false;

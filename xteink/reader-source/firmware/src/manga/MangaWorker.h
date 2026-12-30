@@ -63,4 +63,11 @@ void retry();     // the ones that failed, and goes on when there is a network a
 bool working();   // pages are on their way: stay awake
 uint32_t news();  // goes up whenever a download moved on
 
+// Downloads go on without the manga screen: these are for the main loop and for the reader that looks asleep.
+bool waiting();       // there is something left that has not failed
+int left();           // so many chapters, the failed ones too
+void goOn();          // starts the worker when it is not busy; the failed ones get another chance every ten minutes
+void hold(bool on);   // no new page is begun, and the connections are closed
+bool still();         // no page is on its way right now
+
 }  // namespace manga::worker

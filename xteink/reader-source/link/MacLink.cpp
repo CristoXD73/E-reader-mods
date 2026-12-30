@@ -34,6 +34,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -52,6 +53,7 @@
 #include "activities/transfer/TransferActivity.h"
 #include "components/GreyCovers.h"
 #include "components/UITheme.h"
+#include "manga/MangaWorker.h"
 #include "network/ProtectedPaths.h"
 #include "util/BatteryLog.h"
 #include "util/BookCacheUtils.h"
@@ -1017,6 +1019,8 @@ bool doStatus() {
   doc["freeMemory"] = heap.freeBytes;
   doc["lowestMemory"] = heap.minFreeBytes;
   doc["slowest"] = slowestPass;
+  doc["downloads"] = cardMissing ? 0 : manga::worker::left();
+  doc["downloading"] = manga::worker::working();
   doc["packed"] = true;  // "put" takes files that were made small
   uint8_t image[32];
   if (readRunning(IMAGE_NAME_AT, image, sizeof(image))) doc["image"] = hex(image, sizeof(image));
@@ -1745,6 +1749,33 @@ static bool computerOnCable() {
   return REG_READ(USB_SERIAL_JTAG_FRAM_NUM_REG) != frame;
 #endif
 }
+// Manga that somebody asked for keep coming while the reader looks asleep. Not on the last part of the battery.
+constexpr uint16_t DOWNLOAD_BATTERY = 30;
+static bool downloadsAtSleep = false;
+static bool downloadsGoOn() {
+  if (cardMissing || !manga::worker::waiting()) return false;
+  if (gpio.isUsbConnected()) return true;
+  static uint32_t lookedAt = 0;
+  static bool enough = false;
+  if (lookedAt == 0 || millis() - lookedAt > 60000) {
+    lookedAt = std::max<uint32_t>(1, millis());
+    uint16_t battery = 0;
+    enough = powerManager.readBatteryPercentage(battery) && battery >= DOWNLOAD_BATTERY;
+  }
+  return enough;
+}
+static bool downloadsHeld(const uint32_t mostMs, const std::function<bool()>& stop = nullptr) {
+  manga::worker::hold(true);
+  const uint32_t from = millis();
+  while (!manga::worker::still() && millis() - from < mostMs) {
+    if (stop && stop()) break;
+    resetTaskWatchdogIfSubscribed();
+    delay(10);
+  }
+  return manga::worker::still();
+}
+void settleDownloads() { downloadsHeld(5000); }
+
 constexpr uint32_t NAP_HOLD_MAGIC = 0x484F4C44;
 static bool heldStart = false;
 
@@ -1802,7 +1833,7 @@ static void holdOnCable() {
 }
 
 void armNapTimer() {
-  if (!napping && (computerOnCable() || gpio.isUsbConnected())) holdOnCable();
+  if (!napping && (downloadsAtSleep || computerOnCable() || gpio.isUsbConnected())) holdOnCable();
   if (napMissMagic != NAP_MISS_MAGIC) {
     napMissMagic = NAP_MISS_MAGIC;
     napMisses = 0;
@@ -1947,7 +1978,7 @@ static void setSleepScreenLight(const bool last) {
 }
 
 static void stayOnCable() {
-  LOG_INF("LINK", "A computer is on the cable: staying on");
+  LOG_INF("LINK", "%s: staying on", downloadsGoOn() ? "Manga is on its way" : "A computer is on the cable");
   updateIsGood();
   const auto pressed = [] {
     gpio.update();
@@ -1956,14 +1987,20 @@ static void stayOnCable() {
   };
   uint32_t signalAt = millis(), joinAt = millis(), seenAt = millis();
   size_t next = 0;
-  while (gpio.isUsbConnected() || millis() - seenAt < 10000) {
+  uint32_t onlineAt = millis(), goOnAt = 0;
+  const auto downloading = [&] { return millis() - onlineAt < 3 * 60000 && downloadsGoOn(); };
+  while (gpio.isUsbConnected() || millis() - seenAt < 10000 || downloading()) {
     if (computerOnCable() || gpio.isUsbConnected()) seenAt = millis();
     if (pressed()) restartNow(true);
     if (wantFullStart) restartNow(true, true);
     if (wantRestart) restartNow(false);
     wantSleep = false;  // it is as asleep as it gets here
     if (WiFi.status() == WL_CONNECTED) {
-      joinAt = millis();
+      joinAt = onlineAt = millis();
+      if (millis() - goOnAt > 5000) {
+        goOnAt = millis();
+        if (downloadsGoOn()) manga::worker::goOn();
+      }
       pumpNetwork();
       if (clientFd < 0 && millis() - lastCallAt > 10000) callOut();
     } else if (millis() - joinAt > 60000) {
@@ -1973,17 +2010,21 @@ static void stayOnCable() {
     }
     if (clientFd < 0 && millis() - lastWorkAt > 5000 && millis() - signalAt > findbeacon::EVERY_S * 1000) {
       signalAt = millis();
-      WiFi.setSleep(true);  // Bluetooth and Wi-Fi share the radio only like this
-      if (findbeacon::ready()) findbeacon::send(findbeacon::FOR_MS, pressed);
-      WiFi.setSleep(false);
+      // A download turns the saving of the Wi-Fi off, and Bluetooth does not live with that: it has to rest.
+      if (downloadsHeld(15000, pressed)) {
+        WiFi.setSleep(true);  // Bluetooth and Wi-Fi share the radio only like this
+        if (findbeacon::ready()) findbeacon::send(findbeacon::FOR_MS, pressed);
+        WiFi.setSleep(false);
+      }
+      manga::worker::hold(false);
       batterylog::background(batterylog::User::Signal, true, 0, 0);
       LOG_INF("LINK", "Still on the cable, %u KB free", static_cast<unsigned>(ESP.getFreeHeap() / 1024));
-      if (ESP.getFreeHeap() < 40000) holdOnCable();  // a fresh start, without a sound
+      if (ESP.getFreeHeap() < (manga::worker::working() ? 20000 : 40000)) holdOnCable();  // a fresh start, without a sound
     }
     resetTaskWatchdogIfSubscribed();
     delay(clientFd >= 0 ? 1 : 15);
   }
-  LOG_INF("LINK", "The cable is out, or the battery is full");
+  LOG_INF("LINK", "Nothing keeps it on: the cable is out, or the battery is full");
 }
 
 void nap() {
@@ -2042,7 +2083,8 @@ void nap() {
   } else if (!low) {
     ++napMisses;
   }
-  if (heldStart || computerOnCable() || gpio.isUsbConnected()) stayOnCable();
+  if (heldStart || computerOnCable() || gpio.isUsbConnected() || (joined && downloadsGoOn())) stayOnCable();
+  settleDownloads();
   updateIsGood();
   closeSockets();
   WiFi.disconnect(true);
@@ -2092,6 +2134,11 @@ void tick(GfxRenderer& renderer, MappedInputManager& mapped) {
     activityManager.requestUpdate();
   if (quiet || wordle::wanted() || wordle::asking()) wordle::tick();
 #endif
+  static uint32_t mangaAt = 0;
+  if (millis() > 20000 && millis() - mangaAt > 10000) {
+    mangaAt = millis();
+    if (!cardMissing) manga::worker::goOn();
+  }
   pumpNetwork();
   if (clientFd < 0 && millis() - lastCallAt > (pairOpen ? 1000 : 10000)) callOut();
 }
@@ -2126,6 +2173,7 @@ void hideArrival() { arrivalHidden = true; }
 void arrivalClosed() { arrivalUp = false; }
 
 void letGoOfCard() {
+  downloadsAtSleep = downloadsGoOn();
   if (job) closeClient();
 }
 

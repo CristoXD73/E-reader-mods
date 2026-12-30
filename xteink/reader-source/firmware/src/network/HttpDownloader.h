@@ -45,6 +45,13 @@ class HttpDownloader {
   static int lastStatus();
 
   /**
+   * From here on the calling task's requests without a password leave their connections open for the next one, two
+   * websites at a time. dropConnections() closes them and ends it; the same task has to call it.
+   */
+  static void keepConnections();
+  static void dropConnections();
+
+  /**
    * True when the last answer came from a different origin (scheme, host or
    * port) than the URL asked for, after a redirect. Credentials are withheld
    * from such a hop, so a 401 there is not a wrong password.

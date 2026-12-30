@@ -42,6 +42,8 @@ bool wokenFromNap();
 // Arms the timer for the next nap. Call right before deep sleep.
 void armNapTimer();
 
+// Before the memory card stops for a sleep: the page of a manga that is on its way ends first.
+void settleDownloads();
 // The memory card did not start: the link still answers, without files.
 void setCardMissing(bool missing);
 

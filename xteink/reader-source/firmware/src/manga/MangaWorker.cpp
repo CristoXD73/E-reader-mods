@@ -1,6 +1,7 @@
 #include "MangaWorker.h"
 
 #include <ArduinoJson.h>
+#include <HalMemory.h>
 #include <HalStorage.h>
 #include <Logging.h>
 #include <PageFiles.h>
@@ -42,6 +43,9 @@ std::string dropped;  // the chapter that was cancelled while it was being downl
 
 std::atomic<uint32_t> moved{0};
 std::atomic<bool> fetching{false};
+std::atomic<bool> held{false};
+std::atomic<bool> stepping{false};
+int failedInRow = 0;  // the worker's own
 
 std::string idOf(const Series& series, const Chapter& chapter) { return series.key() + "\n" + chapter.key; }
 
@@ -71,6 +75,8 @@ void saveQueue() {
 }
 
 void loadQueue() {
+  static std::mutex loading;  // nobody may see the list before it is whole
+  std::lock_guard<std::mutex> one(loading);
   {
     std::lock_guard<std::mutex> lock(guard);
     if (queueLoaded) return;
@@ -89,8 +95,9 @@ void loadQueue() {
     d.chapter.key = from["key"] | "";
     d.chapter.name = from["chapter"] | "";
     d.chapter.data = from["data"] | "";
-    d.pages = pageCount(d.series, d.chapter);
-    if (!d.series.id.empty()) queue.push_back(std::move(d));
+    if (d.series.id.empty()) continue;
+    if (queue.empty()) d.pages = pageCount(d.series, d.chapter);  // the others are not begun; looking takes long
+    queue.push_back(std::move(d));
   }
 }
 
@@ -211,6 +218,13 @@ bool downloadStep(uint32_t& waitMs) {
       it->got = d.got;
       it->pages = d.pages;
       if (failed) it->state = Download::State::Failed;
+      // A website that is down: hundreds of chapters need not find that out one by one.
+      failedInRow = failed ? failedInRow + 1 : tries == 0 ? 0 : failedInRow;
+      if (failedInRow >= 3) {
+        failedInRow = 0;
+        LOG_ERR("MANGA", "The downloads rest for a while");
+        for (auto& q : queue) q.state = Download::State::Failed;
+      }
       if (finished) {
         queue.erase(it);
         ended = true;
@@ -237,6 +251,7 @@ void workerTask(void*) {
       }
     }
     if (job.work) {
+      HttpDownloader::dropConnections();
       job.ticket->good = !job.ticket->stop && job.work(*job.ticket);
       job.ticket->done = true;
       idleSince = millis();
@@ -247,11 +262,20 @@ void workerTask(void*) {
       continue;
     }
     uint32_t waitMs = 0;
-    if (static_cast<int32_t>(millis() - nextTry) >= 0 && downloadStep(waitMs)) {
-      nextTry = millis() + waitMs;
-      idleSince = millis();
-      continue;
+    stepping = true;  // before looking at held: whoever holds waits for this to end
+    if (!held && static_cast<int32_t>(millis() - nextTry) >= 0) {
+      HttpDownloader::keepConnections();
+      if (downloadStep(waitMs)) {
+        nextTry = millis() + waitMs;
+        idleSince = millis();
+        // Open connections cost memory, and books and pages need it more.
+        if (HalMemory::getInternalHeap().freeBytes < 40000) HttpDownloader::dropConnections();
+        stepping = false;
+        continue;
+      }
     }
+    if (held || !fetching) HttpDownloader::dropConnections();
+    stepping = false;
     // Its stack is worth having back when nothing was asked for a while.
     if (millis() - idleSince > 15000) {
       std::lock_guard<std::mutex> lock(guard);
@@ -263,6 +287,7 @@ void workerTask(void*) {
     }
     vTaskDelay(pdMS_TO_TICKS(40));
   }
+  HttpDownloader::dropConnections();
   vTaskDelete(nullptr);
 }
 
@@ -514,6 +539,32 @@ void retry() {
 }
 
 bool working() { return fetching; }
+
+bool waiting() {
+  loadQueue();
+  std::lock_guard<std::mutex> lock(guard);
+  return std::any_of(queue.begin(), queue.end(), [](const Download& d) { return d.state != Download::State::Failed; });
+}
+
+int left() {
+  loadQueue();
+  std::lock_guard<std::mutex> lock(guard);
+  return static_cast<int>(queue.size());
+}
+
+void goOn() {
+  static uint32_t lastChance = 0;
+  if (held || !online()) return;
+  if (!waiting()) {
+    if (left() == 0 || millis() - lastChance < 10 * 60000) return;
+    lastChance = millis();
+    return retry();
+  }
+  if (!fetching) wake();
+}
+
+void hold(const bool on) { held = on; }
+bool still() { return !stepping; }
 uint32_t news() { return moved; }
 
 }  // namespace manga::worker

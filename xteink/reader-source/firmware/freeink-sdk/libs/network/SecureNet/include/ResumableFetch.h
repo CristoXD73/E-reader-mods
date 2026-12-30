@@ -30,6 +30,8 @@ struct FetchOptions {
   // already content-encrypted, this skips a second TLS session and its record
   // buffer on low-heap boards; only the URL token loses transport security.
   bool redirectToHttp = false;
+  // A client that outlives this call, so that its connection can serve the next one. Null: a client of its own.
+  std::function<SecureHttpClient*(const std::string& url)> lend;
 };
 
 struct FetchSink {
@@ -90,7 +92,9 @@ inline FetchResult fetchResumable(const std::string& startUrl, const FetchOption
   int redirects = 0;
   int stalled = 0;
   for (int attempt = 0; attempt < kMaxAttempts && stalled < kMaxStalled; ++attempt) {
-    SecureHttpClient http;
+    SecureHttpClient own;
+    SecureHttpClient* const lent = options.lend ? options.lend(url) : nullptr;
+    SecureHttpClient& http = lent ? *lent : own;
     if (!http.begin(url)) {
       result.status = -1;
       return result;

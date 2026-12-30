@@ -1,11 +1,16 @@
 #include "HttpDownloader.h"
 
 #include <Arduino.h>
+#include <HalMemory.h>
 #include <Logging.h>
 #include <ResumableFetch.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 #include <algorithm>
+#include <atomic>
 #include <functional>
+#include <memory>
 #include <string>
 
 #include "WifiPowerSaveGuard.h"
@@ -40,6 +45,34 @@ bool g_lastRedirected = false;
 // Content-Disposition of the last successful GET response ("" when absent).
 std::string g_lastContentDisposition;
 
+// Connections kept for one task (see keepConnections()). A handshake costs this chip seconds.
+struct Kept {
+  std::unique_ptr<freeink::SecureHttpClient> http;
+  std::string origin;
+  uint32_t usedAt = 0;
+};
+constexpr uint32_t ROOM_FOR_KEPT = 45000;  // less internal memory than this: one connection at a time
+Kept g_kept[2];
+std::atomic<TaskHandle_t> g_keeper{nullptr};
+
+freeink::SecureHttpClient* keptFor(const std::string& url) {
+  if (g_keeper.load() == nullptr || g_keeper.load() != xTaskGetCurrentTaskHandle()) return nullptr;
+  const std::string origin = freeink::fetchOrigin(url);
+  Kept* slot = nullptr;
+  for (Kept& k : g_kept)
+    if (k.http && k.origin == origin) slot = &k;
+  if (!slot) {
+    if (HalMemory::getInternalHeap().freeBytes < ROOM_FOR_KEPT)
+      for (Kept& k : g_kept) k = {};
+    slot = !g_kept[0].http ? &g_kept[0] : !g_kept[1].http ? &g_kept[1] : g_kept[0].usedAt <= g_kept[1].usedAt ? &g_kept[0] : &g_kept[1];
+    slot->http.reset();  // the old connection first: there is memory for two, not for three
+    slot->http.reset(new freeink::SecureHttpClient());
+    slot->origin = origin;
+  }
+  slot->usedAt = millis();
+  return slot->http.get();
+}
+
 // All HTTP(S) fetches go through wolfSSL (the firmware's only TLS stack: it
 // speaks TLS 1.3 and reads large bodies reliably). Plain-http URLs still use a
 // WiFiClient here, so this is safe for non-TLS targets too. A body cut short
@@ -53,6 +86,7 @@ HttpDownloader::DownloadError runGetSecure(const std::string& url, const std::st
   WifiPowerSaveGuard psGuard;
   freeink::FetchOptions options;
   options.redirectToHttp = downgradeRedirectsToHttp;
+  if (username.empty() && password.empty()) options.lend = keptFor;
   bool answeredBySameOrigin = true;
   const freeink::FetchResult result = freeink::fetchResumable(
       url, options,
@@ -96,6 +130,14 @@ HttpDownloader::DownloadError runGetSecure(const std::string& url, const std::st
 
 int HttpDownloader::lastStatus() { return g_lastStatus; }
 
+void HttpDownloader::keepConnections() { g_keeper = xTaskGetCurrentTaskHandle(); }
+
+void HttpDownloader::dropConnections() {
+  if (g_keeper.load() != xTaskGetCurrentTaskHandle()) return;
+  g_keeper = nullptr;
+  for (Kept& k : g_kept) k = {};
+}
+
 bool HttpDownloader::lastAnswerRedirected() { return g_lastRedirected; }
 
 const std::string& HttpDownloader::lastContentDisposition() { return g_lastContentDisposition; }
@@ -120,7 +162,13 @@ bool HttpDownloader::fetchUrl(const std::string& url, const DataCallback& onData
   bool sinkStopped = false;
   if (options.wwwAuthenticateOut) options.wwwAuthenticateOut->clear();
   for (int hop = 0; hop <= MAX_REDIRECTS; ++hop) {
-    freeink::SecureHttpClient http;
+    std::unique_ptr<freeink::SecureHttpClient> own;
+    freeink::SecureHttpClient* lent = options.username.empty() && options.bearer.empty() ? keptFor(current) : nullptr;
+    if (!lent) {
+      own.reset(new freeink::SecureHttpClient());
+      lent = own.get();
+    }
+    freeink::SecureHttpClient& http = *lent;
     if (!http.begin(current)) {
       LOG_ERR("HTTP", "bad URL: %s", current.c_str());
       status = 0;
