@@ -134,6 +134,9 @@ final class DeviceSend {
 
     private func travel() {
         var searchAt = Date().addingTimeInterval(45)
+        // Not for ever: each call it hears costs the reader some battery.
+        var callUntil = Date().addingTimeInterval(ReaderWatch.callFor)
+        defer { ReaderRadio.shared.call(.link, on: false) }
         while true {
             lock.lock()
             guard !stop, items.contains(where: { $0["state"] as? String == "queued" }) else {
@@ -149,7 +152,11 @@ final class DeviceSend {
                 // Mostly the address that worked before; now and then the whole Wi-Fi, in case it moved.
                 let wide = Date() > searchAt
                 if wide { searchAt = Date().addingTimeInterval(300) }
-                try ReaderHub.shared.run(wide ? .full : .quick) { try self.carry($0) }
+                try ReaderHub.shared.run(wide ? .full : .quick) { link in
+                    ReaderRadio.shared.call(.link, on: false)
+                    callUntil = .distantPast
+                    try self.carry(link)
+                }
             } catch {
                 let wrongKey: Bool = { if case X4Refusal.wrongKey = error { return true } else { return false } }()
                 let hopeless = !ReaderHub.shared.paired || wrongKey
@@ -162,7 +169,10 @@ final class DeviceSend {
                     items[i]["why"] = hopeless ? error.localizedDescription : ""
                 }
                 lock.unlock()
-                if !hopeless { Thread.sleep(forTimeInterval: 0.6) }
+                if !hopeless {
+                    ReaderRadio.shared.call(.link, on: Date() < callUntil, key: ReaderHub.shared.linkKey())
+                    Thread.sleep(forTimeInterval: 0.6)
+                }
             }
         }
     }

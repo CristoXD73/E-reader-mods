@@ -42,7 +42,16 @@ final class AppModel: ObservableObject {
         ReaderHub.shared.hostHint = { [weak self] in self?.readerHost ?? "" }
         ReaderHub.shared.linkKey = { [weak self] in X4Key.parse(self?.linkKeyText ?? "") ?? Data() }
         ReaderWatch.shared.onSeen = { [weak self] in self?.noteReaderSeen(source: "Reachable over Wi-Fi") }
-        ReaderWatch.shared.onConnected = { [weak self] link in self?.deviceFind.readPlace(link) }
+        ReaderWatch.shared.onConnected = { [weak self] link in self?.deviceFind.readPlace(link); self?.deviceFind.learnKey(link) }
+        ReaderWatch.shared.onStatus = { [weak self] status in self?.deviceFind.heardAbout(status) }
+        deviceFind.onPublicKey = { [weak self] key in
+            DispatchQueue.main.async {
+                self?.findPublicText = key.base64EncodedString()
+                KeychainStore.saveText(KeychainStore.findPublicAccount, key.base64EncodedString())
+                ReaderRadio.shared.watch(publicKey: key)
+            }
+        }
+        ReaderRadio.shared.onHeard = { [weak self] in self?.noteReaderSeen(source: "Heard over Bluetooth") }
         deviceFind.publicKey = { [weak self] in Self.findPublic(self?.findPublicText ?? "") }
         deviceFind.readerName = { [weak self] in self?.readerName ?? "Xteink" }
         deviceFind.onSeen = { [weak self] source in self?.noteReaderSeen(source: source) }
@@ -58,6 +67,8 @@ final class AppModel: ObservableObject {
         guard !started else { return }
         started = true
         ReaderRadio.shared.start()
+        // Its signal gives a place even when the reader is on no Wi-Fi.
+        ReaderRadio.shared.watch(publicKey: Self.findPublic(findPublicText))
         sendServer.handler = { [weak self] request in self.map { $0.staticFile(request.path) ?? $0.deviceSend.handle(request) } ?? .missing() }
         do {
             try sendServer.start(preferred: 18767)

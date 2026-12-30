@@ -14,6 +14,7 @@ enum SelfCheck {
             comics(send)
             reading()
             pages()
+            calling()
             internet()
             daily(send)
             let good = lines.allSatisfy { $0.hasPrefix("ok") }
@@ -55,6 +56,27 @@ enum SelfCheck {
             let source = CGImageSourceCreateWithData(made.data as CFData, nil)!, image = CGImageSourceCreateImageAtIndex(source, 0, nil)!
             return (made.path == "/.sleep-overlay/Hole.png" && ![.none, .noneSkipLast, .noneSkipFirst].contains(image.alphaInfo), "alpha \(image.alphaInfo.rawValue)")
         }
+    }
+
+    private static func calling() {
+        say("every app has a clip", ReaderShow.all.count == 10 && ReaderShow.all.allSatisfy { $0.frames.count >= 2 }, "\(ReaderShow.all.count) apps, \(ReaderShow.all.reduce(0) { $0 + $1.frames.count }) pictures")
+        // The same numbers as scratch test of the reader's code: key 0...31, five-minute number 5995000.
+        let key = Data((0..<32).map { UInt8($0) }), at = Date(timeIntervalSince1970: 5995000 * 300 + 7)
+        let link = ReaderRadio.name(.link, key: key, at: at).map { String(format: "%02x", $0) }.joined()
+        let wake = ReaderRadio.name(.wake, key: key, at: at).map { String(format: "%02x", $0) }.joined()
+        say("the call is what the reader expects", link == "248bd73b29f8f815e72356ba29cb7fa1" && wake == "a8f0b5530c8f7299ae5c7a1f71f32f25", link + " " + wake)
+        attempt("the location signal goes off and on again, and its key is never lost") {
+            let secret = Data((0..<28).map { UInt8($0 + 1) })
+            var card = ["/.crosspoint/findmy.key": secret]
+            func get(_ path: String) throws -> Data { guard let data = card[path] else { throw X4Error.message("not there") }; return data }
+            func change(_ on: Bool) throws { try DeviceFind.switchSignal(on, get: get, put: { card[$1] = $0 }) }
+            try change(false); try change(false)
+            let off = card["/.crosspoint/findmy.key"]?.count == 1 && card["/.crosspoint/findmy.off"] == secret
+            try change(true); try change(true)
+            return (off && card["/.crosspoint/findmy.key"] == secret, "")
+        }
+        say("the top shade of a white and a black picture", EinkImage.topShade(EinkImage.grayPNG(width: 480, height: 800, pixels: Array(repeating: 255, count: 384000))) > 0.98
+            && EinkImage.topShade(EinkImage.grayPNG(width: 480, height: 800, pixels: Array(repeating: 0, count: 384000))) < 0.02)
     }
 
     private static func comics(_ send: DeviceSend) {

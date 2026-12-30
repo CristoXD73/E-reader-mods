@@ -72,6 +72,7 @@ enum ReaderAction: Equatable {
     case swipe(x: Double, y: Double, x2: Double, y2: Double)
     case key(String)
     case home
+    case open(String)
     case sleep
 
     func perform(_ link: X4Link) throws {
@@ -83,6 +84,7 @@ enum ReaderAction: Equatable {
         case let .key(name):
             try Self.patiently { _ = try link.ask("key", extra: ["key": name]) }
         case .home: _ = try link.ask("open", extra: ["what": "home"])
+        case let .open(what): _ = try link.ask("open", extra: ["what": what])
         case .sleep: _ = try link.ask("sleep")
         }
     }
@@ -97,7 +99,7 @@ enum ReaderAction: Equatable {
 }
 
 /// What the app knows about the reader, and the only place that decides it.
-/// A reader that sleeps on battery is silent for up to half an hour, so silence is normal and never an error.
+/// A reader that sleeps on battery is silent until it is called, so silence is normal and never an error.
 final class ReaderWatch: ObservableObject {
     static let shared = ReaderWatch()
 
@@ -105,12 +107,15 @@ final class ReaderWatch: ObservableObject {
 
     @Published private(set) var phase: Phase = .looking
     @Published private(set) var picture: Data?
+    /// How light the top edge of the picture is, for the strip beside the camera.
+    @Published private(set) var shade = 1.0
     @Published private(set) var battery: Int?
     @Published private(set) var seenAt: Date?
     @Published private(set) var hint = ""
     @Published var light: Double = 0
 
     var onSeen: () -> Void = {}
+    var onStatus: ([String: Any]) -> Void = { _ in }
     /// Quick looks at files while the reader is on the line anyway.
     var onConnected: (X4Link) -> Void = { _ in }
 
@@ -139,6 +144,13 @@ final class ReaderWatch: ObservableObject {
             seenAt = heardAt
         }
         picture = try? Data(contentsOf: Self.file("last-screen.png"))
+        if let picture { shade = EinkImage.topShade(picture) }
+        #if DEBUG
+        if Self.posing {
+            picture = Bundle.main.resourceURL.flatMap { try? Data(contentsOf: $0.appendingPathComponent("ReaderApps/clips/library-2.png")) }
+            now = .awake; phase = .awake; battery = 100
+        }
+        #endif
     }
 
     var title: String {
@@ -153,11 +165,19 @@ final class ReaderWatch: ObservableObject {
         }
     }
 
+    #if DEBUG
+    /// For a picture of the reader's view without a reader.
+    private static var posing: Bool { UserDefaults.standard.bool(forKey: "pose") }
+    #endif
+
     // MARK: Watching
 
     func begin() {
         lock.lock()
         defer { lock.unlock() }
+        #if DEBUG
+        if Self.posing { return }
+        #endif
         guard !active else { return }
         active = true
         round += 1
@@ -232,6 +252,7 @@ final class ReaderWatch: ObservableObject {
 
     /// Every answer to "status", whoever in the app asked.
     private func heard(_ status: [String: Any]) {
+        onStatus(status)
         let level = status["battery"] as? Int
         let nap = (status["state"] as? String) == "nap"
         statusAt = Date()
@@ -295,7 +316,8 @@ final class ReaderWatch: ObservableObject {
 
     private func show(_ png: Data, keep: Bool) {
         if keep { try? png.write(to: Self.file("last-screen.png"), options: .atomic) }
-        DispatchQueue.main.async { self.picture = png }
+        let shade = EinkImage.topShade(png)
+        DispatchQueue.main.async { self.picture = png; self.shade = shade }
     }
 
     private static func file(_ name: String) -> URL {
@@ -351,11 +373,23 @@ final class ReaderWatch: ObservableObject {
         }
     }
 
+    /// Opens something on the reader, and wakes it first if it has to.
+    func open(_ what: String) {
+        say("")
+        // The reader's view comes up first; it starts a new round of looking.
+        queue.asyncAfter(deadline: .now() + 0.4) {
+            self.touchedAt = Date()
+            if self.now != .awake { self.wakeNow() }
+            if self.now == .awake { self.act(.open(what)) }
+        }
+    }
+
     private func wakeNow() {
         let before = now
+        lock.lock(); let mine = round; lock.unlock()
         become(.waking)
         do {
-            try Self.wakeAndWait()
+            try Self.wakeAndWait(going: { self.current(mine) })
             wakeWanted = false
             failures = 0
             become(.awake)
@@ -367,27 +401,40 @@ final class ReaderWatch: ObservableObject {
         } catch {
             failures += 1
             become(before == .asleep ? .asleep : .resting)
-            say("It wakes the next time it checks in, up to 30 minutes on battery. Its power button is quicker.")
+            let problem = ReaderRadio.shared.callProblem
+            say(problem.isEmpty ? "It did not hear the call. Hold the phone close to it and tap again, or press its power button." : problem)
         }
     }
 
     private func say(_ text: String) { DispatchQueue.main.async { self.hint = text } }
 
-    /// Waking restarts the reader, which takes a few seconds.
-    static func wakeAndWait(minutes: Int = 10) throws {
-        let status = try ReaderHub.shared.run(.quick) { link -> [String: Any] in
-            let status = try link.ask("status")
-            _ = try link.ask("wake", extra: ["minutes": minutes])
-            return status
-        }
-        guard (status["state"] as? String) == "nap" else { return }
-        ReaderHub.shared.close()
-        let end = Date().addingTimeInterval(25)
-        while Date() < end {
+    /// Asleep it listens for a call every 10 to 30 seconds, and then needs a few seconds to start.
+    static let callFor: TimeInterval = 75
+
+    /// Asks it over Wi-Fi, and calls it over Bluetooth until it answers.
+    static func wakeAndWait(minutes: Int = 10, going: () -> Bool = { true }, seen: ([String: Any]) -> Void = { _ in }) throws {
+        let hub = ReaderHub.shared
+        let end = Date().addingTimeInterval(callFor)
+        var tries = 0
+        defer { ReaderRadio.shared.call(.wake, on: false) }
+        while going(), tries == 0 || Date() < end {
+            tries += 1
+            do {
+                let status = try hub.run(tries % 8 == 0 ? .full : .quick) { link -> [String: Any] in
+                    let status = try link.ask("status")
+                    seen(status)
+                    _ = try link.ask("wake", extra: ["minutes": minutes])
+                    return status
+                }
+                if (status["state"] as? String) != "nap" { return }
+                hub.close()  // it starts again now
+            } catch X4Refusal.wrongKey {
+                throw X4Refusal.wrongKey
+            } catch {
+                guard hub.paired else { throw error }
+                if tries == 1 { ReaderRadio.shared.call(.wake, on: true, key: hub.linkKey()) }
+            }
             Thread.sleep(forTimeInterval: 0.6)
-            let state = try? ReaderHub.shared.run(.quick) { try $0.ask("status")["state"] as? String }
-            if state == "awake" { return }
-            if state == "nap" { ReaderHub.shared.close() }
         }
         throw X4Error.message("It did not wake up.")
     }

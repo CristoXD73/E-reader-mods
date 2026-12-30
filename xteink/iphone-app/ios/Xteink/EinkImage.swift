@@ -7,6 +7,16 @@ import AppKit
 #endif
 
 enum EinkImage {
+    /// 0 is black, 1 is white: the middle of the very first rows.
+    static func topShade(_ png: Data) -> Double {
+        guard let source = CGImageSourceCreateWithData(png as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let edge = image.cropping(to: CGRect(x: 0, y: 0, width: image.width, height: min(3, image.height))),
+              let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return 1 }
+        ctx.interpolationQuality = .medium
+        ctx.draw(edge, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Double(ctx.data!.load(as: UInt8.self)) / 255
+    }
+
     static func page(title: String, subtitle: String = "Xteink X4 Pro") -> Data {
         render(width: 480, height: 800) { size in
             fill(CGRect(origin: .zero, size: size), white: 0.93)

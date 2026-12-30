@@ -39,14 +39,15 @@ struct ControlView: View {
 
     var body: some View {
         GeometryReader { geo in
-            VStack(spacing: 8) {
-                device(top: geo.safeAreaInsets.top)
-                Spacer(minLength: 0)
+            VStack(spacing: 0) {
+                device(top: geo.safeAreaInsets.top, width: geo.size.width)
+                Spacer(minLength: 14)
                 controls
-                    .frame(height: 48)
+                    .frame(height: 54)
                     .padding(.horizontal, 14)
+                Spacer(minLength: 14)
             }
-            .padding(.bottom, 68)
+            .padding(.bottom, 62)
             .ignoresSafeArea(edges: .top)
         }
         .background(Look.ink.ignoresSafeArea())
@@ -57,36 +58,20 @@ struct ControlView: View {
         .onChange(of: reader.phase) { _, phase in if phase != .awake { showLight = false } }
     }
 
-    /// On both sides of the camera, where the phone's own clock and battery would be.
-    private var status: some View {
-        HStack(spacing: 7) {
-            Circle()
-                .fill(awake ? Color(red: 0.55, green: 0.76, blue: 0.52) : Look.quiet.opacity(0.6))
-                .frame(width: 6, height: 6)
-            Text(reader.title)
-            Spacer()
-            if let battery = reader.battery { Text("\(battery)%").foregroundStyle(Look.quiet) }
-        }
-        .font(Look.font(16))
-        .animation(.easeInOut(duration: 0.25), value: reader.phase)
-        .accessibilityElement(children: .combine)
-    }
-
     // MARK: The reader
 
-    /// The reader's body runs to the very top of the phone. Its screen starts under the camera, so nothing on it is hidden.
-    private func device(top: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            status
-                .padding(.horizontal, 36)
-                .frame(height: max(top - 4, 34))
-            screen
-                .aspectRatio(480.0 / 800.0, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .padding([.horizontal, .bottom], 6)
+    /// The reader's screen is the top of the phone. Its own clock and battery, 20 of its 800 rows down, stand level with
+    /// the camera, one on each side.
+    private func device(top: CGFloat, width: CGFloat) -> some View {
+        let lift = max(0, top / 2 + 1 - width * 20 / 480)
+        return VStack(spacing: 0) {
+            Rectangle().fill(Color(white: reader.picture == nil ? 0 : reader.shade)).opacity(awake ? 1 : 0.38)
+                .background(Look.bone.opacity(0.08))
+                .frame(height: lift)
+            screen.aspectRatio(480.0 / 800.0, contentMode: .fit)
         }
         .frame(maxWidth: .infinity)
-        .background(Look.raised, in: UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14))
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 22, bottomTrailingRadius: 22))
     }
 
     private var screen: some View {
@@ -119,6 +104,7 @@ struct ControlView: View {
                 Image(systemName: reader.phase == .unpaired ? "key" : "moon.zzz").font(.system(size: 26, weight: .light))
             }
             Text(restTitle).font(Look.font(20, .medium))
+            if let battery = reader.battery, reader.hint.isEmpty { Text("Battery \(battery)%").font(Look.font(15)).foregroundStyle(Look.quiet) }
             if !reader.hint.isEmpty {
                 Text(reader.hint).font(Look.font(15)).foregroundStyle(Look.bone.opacity(0.8))
             }
@@ -134,7 +120,8 @@ struct ControlView: View {
         case .unpaired: return "Pair it under Xteink"
         case .looking: return "Looking for it"
         case .waking: return "Waking up"
-        default: return reader.hint.isEmpty ? "Tap to wake" : "It will wake soon"
+        case .missing: return "Not on this Wi-Fi yet"
+        default: return reader.hint.isEmpty ? "Asleep" : "Still asleep"
         }
     }
 
@@ -167,34 +154,36 @@ struct ControlView: View {
                     reader.light = new
                     reader.setLight(Int(new))
                 }), in: 0...100, step: 1)
-                    .tint(Look.bone)
+                    .tint(Look.leaf)
                     .accessibilityLabel("Light")
-                key("xmark", "Close light") { showLight = false }.frame(width: 44)
+                key("xmark", "Close light") { showLight = false }.frame(width: 54)
             }
-            .padding(.horizontal, 6)
+            .padding(.leading, 6)
+        } else if awake {
+            HStack(spacing: 8) {
+                key("chevron.left", "Previous page", outer: .leading) { reader.act(.key("prev")) }
+                key("arrow.uturn.backward", "Back") { reader.act(.key("back")) }.frame(width: 52)
+                key("house", "Home") { reader.act(.home) }.frame(width: 52)
+                key("sun.max", "Light") { reader.readLight(); showLight = true }.frame(width: 52)
+                key("moon", "Sleep") { reader.act(.sleep) }.frame(width: 52)
+                key("chevron.right", "Next page", outer: .trailing) { reader.act(.key("next")) }
+            }
         } else {
-            HStack(spacing: 0) {
-                key("chevron.left", "Previous page") { reader.act(.key("prev")) }
-                key("arrow.uturn.backward", "Back") { reader.act(.key("back")) }
-                key("house", "Home") { reader.act(.home) }
-                key("sun.max", "Light") { reader.readLight(); showLight = true }
-                key("moon", "Sleep") { reader.act(.sleep) }
-                key("chevron.right", "Next page") { reader.act(.key("next")) }
+            Button { tick(); reader.phase == .unpaired ? model.show(.link) : reader.wake() } label: {
+                Text(reader.phase == .unpaired ? "Pair my reader" : reader.phase == .waking ? "Calling it" : "Wake it up").font(Look.font(18, .medium))
             }
-            .opacity(awake ? 1 : 0.25)
-            .disabled(!awake)
+            .buttonStyle(KeyStyle(shape: .init(cornerRadius: 27), resting: Look.leaf, words: Look.ink))
+            .disabled(reader.phase == .waking || reader.phase == .looking)
+            .opacity(reader.phase == .waking || reader.phase == .looking ? 0.5 : 1)
         }
     }
 
-    private func key(_ icon: String, _ name: String, action: @escaping () -> Void) -> some View {
-        Button { tick(); action() } label: {
-            Image(systemName: icon)
-                .font(.system(size: 19, weight: .light))
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
+    /// The page keys are the wide ones, rounded on the outside like the ends of one bar.
+    private func key(_ icon: String, _ name: String, outer: HorizontalEdge? = nil, action: @escaping () -> Void) -> some View {
+        let left: CGFloat = outer == .leading ? 27 : 17, right: CGFloat = outer == .trailing ? 27 : 17
+        return Button { tick(); action() } label: { Image(systemName: icon).font(.system(size: 20, weight: .regular)) }
+            .buttonStyle(KeyStyle(shape: .init(topLeadingRadius: left, bottomLeadingRadius: left, bottomTrailingRadius: right, topTrailingRadius: right)))
+            .accessibilityLabel(name)
     }
 
     private func tick() {
@@ -210,4 +199,28 @@ struct ControlView: View {
         return NSImage(data: data).map { Image(nsImage: $0) }
         #endif
     }
+}
+
+/// A key that sinks in and lights up under the finger, and springs back.
+struct KeyStyle: ButtonStyle {
+    var shape: UnevenRoundedRectangle
+    var resting = Look.raised
+    var words = Look.bone
+    var lit = Look.leaf
+
+    func makeBody(configuration: Configuration) -> some View {
+        let down = configuration.isPressed
+        return configuration.label
+            .foregroundStyle(down ? Look.ink : words)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(down ? lit : resting, in: shape)
+            .overlay(shape.strokeBorder(Look.bone.opacity(down ? 0 : 0.14)))
+            .contentShape(shape)
+            .scaleEffect(down ? 0.9 : 1)
+            .animation(down ? .easeOut(duration: 0.06) : .spring(response: 0.34, dampingFraction: 0.5), value: down)
+    }
+}
+
+extension UnevenRoundedRectangle {
+    init(cornerRadius r: CGFloat) { self.init(topLeadingRadius: r, bottomLeadingRadius: r, bottomTrailingRadius: r, topTrailingRadius: r) }
 }

@@ -56,7 +56,7 @@ struct SettingsView: View {
                     Text(ReaderRadio.doorbellNote)
                         .font(Look.font(14))
                         .foregroundStyle(Color(white: 0.62))
-                    Text("Find saves this phone's own place each time it reaches the reader. Apple does not let apps read Find My.")
+                    Text("Find saves this phone's own place each time it reaches the reader or hears its signal. Apple does not let apps read Find My, so places that other iPhones pass on show on your computer's Find page.")
                         .font(Look.font(14))
                         .foregroundStyle(Color(white: 0.62))
                 }

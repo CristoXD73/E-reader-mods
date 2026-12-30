@@ -10,6 +10,7 @@
 		013540ECE334EBB0F5337702 /* ReaderPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223C37995F6F5C565C301623 /* ReaderPreview.swift */; };
 		A1B8E0C1D2F3405162738401 /* ReaderHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738403 /* ReaderHub.swift */; };
 		A1B8E0C1D2F3405162738421 /* AppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738423 /* AppsView.swift */; };
+		5D6AF577F2A7A2F7489EC58E /* AppReels.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD05026D811AAD374880C82 /* AppReels.swift */; };
 		2B972007EC4186B653E1CEA4 /* Intro.swift in Sources */ = {isa = PBXBuildFile; fileRef = 398469AD326EB66F824F6471 /* Intro.swift */; };
 		B5ABF3D9984547BCB01F7D44 /* SelfCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8098AF5301AD45F2CB8C9CB9 /* SelfCheck.swift */; };
 		7AB4526586DBFAAAED78C379 /* Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26E8A1CADEE03AA9B6070CF7 /* Shortcuts.swift */; };
@@ -42,6 +43,7 @@
 		6AD34180643860745F884674 /* ReaderPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223C37995F6F5C565C301623 /* ReaderPreview.swift */; };
 		A1B8E0C1D2F3405162738402 /* ReaderHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738403 /* ReaderHub.swift */; };
 		A1B8E0C1D2F3405162738422 /* AppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B8E0C1D2F3405162738423 /* AppsView.swift */; };
+		DC375486CEE3E939C0A16567 /* AppReels.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD05026D811AAD374880C82 /* AppReels.swift */; };
 		AD48E1A20CA1B34A7E31C544 /* Intro.swift in Sources */ = {isa = PBXBuildFile; fileRef = 398469AD326EB66F824F6471 /* Intro.swift */; };
 		8EEA7C8E73E58D15552C33AD /* SelfCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8098AF5301AD45F2CB8C9CB9 /* SelfCheck.swift */; };
 		AEC1E6EA8C910FB0275FDC1F /* Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26E8A1CADEE03AA9B6070CF7 /* Shortcuts.swift */; };
@@ -92,6 +94,7 @@
 		223C37995F6F5C565C301623 /* ReaderPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPreview.swift; sourceTree = "<group>"; };
 		A1B8E0C1D2F3405162738403 /* ReaderHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderHub.swift; sourceTree = "<group>"; };
 		A1B8E0C1D2F3405162738423 /* AppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppsView.swift; sourceTree = "<group>"; };
+		DAD05026D811AAD374880C82 /* AppReels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppReels.swift; sourceTree = "<group>"; };
 		398469AD326EB66F824F6471 /* Intro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intro.swift; sourceTree = "<group>"; };
 		8098AF5301AD45F2CB8C9CB9 /* SelfCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfCheck.swift; sourceTree = "<group>"; };
 		26E8A1CADEE03AA9B6070CF7 /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
@@ -169,6 +172,7 @@
 				223C37995F6F5C565C301623 /* ReaderPreview.swift */,
 				A1B8E0C1D2F3405162738403 /* ReaderHub.swift */,
 				A1B8E0C1D2F3405162738423 /* AppsView.swift */,
+				DAD05026D811AAD374880C82 /* AppReels.swift */,
 				398469AD326EB66F824F6471 /* Intro.swift */,
 				8098AF5301AD45F2CB8C9CB9 /* SelfCheck.swift */,
 				26E8A1CADEE03AA9B6070CF7 /* Shortcuts.swift */,
@@ -316,6 +320,7 @@
 				013540ECE334EBB0F5337702 /* ReaderPreview.swift in Sources */,
 				A1B8E0C1D2F3405162738401 /* ReaderHub.swift in Sources */,
 				A1B8E0C1D2F3405162738421 /* AppsView.swift in Sources */,
+				5D6AF577F2A7A2F7489EC58E /* AppReels.swift in Sources */,
 				2B972007EC4186B653E1CEA4 /* Intro.swift in Sources */,
 				B5ABF3D9984547BCB01F7D44 /* SelfCheck.swift in Sources */,
 				7AB4526586DBFAAAED78C379 /* Shortcuts.swift in Sources */,
@@ -358,6 +363,7 @@
 				6AD34180643860745F884674 /* ReaderPreview.swift in Sources */,
 				A1B8E0C1D2F3405162738402 /* ReaderHub.swift in Sources */,
 				A1B8E0C1D2F3405162738422 /* AppsView.swift in Sources */,
+				DC375486CEE3E939C0A16567 /* AppReels.swift in Sources */,
 				AD48E1A20CA1B34A7E31C544 /* Intro.swift in Sources */,
 				8EEA7C8E73E58D15552C33AD /* SelfCheck.swift in Sources */,
 				AEC1E6EA8C910FB0275FDC1F /* Shortcuts.swift in Sources */,

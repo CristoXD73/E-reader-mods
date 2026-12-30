@@ -40,7 +40,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Xteink finds your reader on the home Wi-Fi and sends files to it.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Xteink listens for your reader's Find My signal when it is nearby.</string>
+	<string>Xteink calls your sleeping reader and listens for its location signal.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>When the reader is reachable or heard nearby, Xteink records this device's place as the reader's last known location.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

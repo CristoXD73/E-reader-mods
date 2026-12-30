@@ -31,7 +31,7 @@ struct NativeFindView: View {
             }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
-        .safeAreaPadding(.bottom, 270)
+        .safeAreaPadding(.bottom, 330)
         .ignoresSafeArea()
     }
 
@@ -55,6 +55,15 @@ struct NativeFindView: View {
             if !words.isEmpty {
                 Text(words).font(Look.font(15)).foregroundStyle(Look.ink.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
             }
+            Toggle(isOn: Binding(get: { find.signalOn ?? true }, set: { find.setSignal($0) })) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Location signal").font(Look.font(17, .medium))
+                    Text(find.signalNote.isEmpty ? (find.signalOn == false ? "Off. Saves battery, but iPhones cannot place it." : "iPhones nearby can place it while it sleeps, without Wi-Fi.") : find.signalNote)
+                        .font(Look.font(14)).foregroundStyle(Look.ink.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(Color(red: 0.33, green: 0.56, blue: 0.25))
+            .disabled(find.signalBusy)
             if places.count > 1 {
                 Button { withAnimation(.snappy) { showPlaces.toggle() } } label: {
                     HStack {
@@ -114,7 +123,7 @@ struct NativeFindView: View {
         switch find.step {
         case .idle, .stopped: return ""
         case .calling: return "Calling it."
-        case .waiting: return "It's asleep. It flashes as soon as it checks in, up to 30 minutes on battery. Keep this open."
+        case .waiting: return "Calling it over Bluetooth. Stay near it and keep this open."
         case .waking: return "Found it. Waking it up."
         case .flashing: return "Flashing now. Look for the light."
         case .done: return "It flashed. Not seen it? Flash it again."

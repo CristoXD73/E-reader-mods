@@ -78,6 +78,12 @@ jobs:
           shot files -tab me -under files
           shot link -tab me -under link
           shot find -tab me -under find
+          shot control -tab control -pose 1
+          shot asleep -tab control
+          shot reel1 -tab browse -browse Apps -appsView reels
+          shot reel2 -tab browse -browse Apps -appsView reels -reel twenty48
+          shot reelend -tab browse -browse Apps -appsView reels -reel end
+          shot grid -tab browse -browse Apps -appsView grid
           xcrun simctl spawn "$id" launchctl list | grep -q $app || { echo "::error::The app closed by itself after it was opened."; exit 1; }
           grep "^BAD" "$shots/check.txt" | while read -r line; do echo "::error::$line"; done
           grep -q "^ALL GOOD" "$shots/check.txt"
@@ -89,8 +95,8 @@ jobs:
           "$RUNNER_TEMP/v/bin/python" - <<'END'
           import pathlib
           from PIL import Image
-          names = "send books wallpapers manga fonts make tool studio me files link find tour0 tour1 tour2 tour3 tour4 tour5 film1 film2 film3 film4 film5 film6".split()
-          for n in range(4):
+          names = "send books wallpapers manga fonts make tool studio me files link find tour0 tour1 tour2 tour3 tour4 tour5 film1 film2 film3 film4 film5 film6 control asleep reel1 reel2 reelend grid".split()
+          for n in range(5):
               sheet = Image.new("RGB", (6 * 420, 900), "white")
               for i, name in enumerate(names[n * 6:n * 6 + 6]):
                   file = pathlib.Path(name + ".png")
@@ -118,6 +124,11 @@ jobs:
         with:
           archive: false
           path: ${{ runner.temp }}/iphone/screens4.jpg
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          archive: false
+          path: ${{ runner.temp }}/iphone/screens5.jpg
 
   testflight:
     if: ${{ inputs.testflight }}

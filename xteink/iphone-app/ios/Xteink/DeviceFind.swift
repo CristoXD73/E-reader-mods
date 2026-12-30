@@ -15,8 +15,8 @@ final class DeviceFind: ObservableObject {
     var readerName: () -> String = { "Xteink" }
     var onSeen: (String) -> Void = { _ in }
 
-    /// On battery the reader checks in about every 30 minutes.
-    private static let patience: TimeInterval = 35 * 60
+    /// Called again and again: it may be out of reach at first.
+    private static let patience: TimeInterval = 10 * 60
 
     func ping() {
         lock.lock()
@@ -46,17 +46,14 @@ final class DeviceFind: ObservableObject {
 
     private func play() {
         let end = Date().addingTimeInterval(Self.patience)
-        var tries = 0
         var result = Step.stopped
         while !halted {
             do {
-                // Now and then search the whole Wi-Fi: the address can change.
-                let search: ReaderHub.Search = tries == 1 || tries % 40 == 39 ? .full : .quick
-                tries += 1
-                let status = try ReaderHub.shared.run(search) { try $0.ask("status") }
-                ReaderWatch.shared.noted(status)
-                if (status["state"] as? String) == "nap" { set(.waking) }
-                try ReaderWatch.wakeAndWait(minutes: 2)
+                set(.waiting)
+                try ReaderWatch.wakeAndWait(minutes: 2, going: { !self.halted }) { status in
+                    ReaderWatch.shared.noted(status)
+                    if (status["state"] as? String) == "nap" { self.set(.waking) }
+                }
                 if halted { break }
                 set(.flashing)
                 try flash()
@@ -67,9 +64,7 @@ final class DeviceFind: ObservableObject {
                 break
             } catch {
                 if !ReaderHub.shared.paired { result = .failed(error.localizedDescription); break }
-                if Date() > end { result = .failed("It did not check in. It may be out of Wi-Fi or out of battery."); break }
-                set(.waiting)
-                Thread.sleep(forTimeInterval: 0.5)
+                if Date() > end { result = .failed("It did not hear the call. It may be too far away or out of battery."); break }
             }
         }
         lock.lock()
@@ -107,6 +102,84 @@ final class DeviceFind: ObservableObject {
               let at = place["at"] as? Double, at > 1_600_000_000, lat != 0 || lon != 0 else { return }
         let names = [place["place"], place["city"]].compactMap { $0 as? String }.filter { !$0.isEmpty }
         LocationHistory.shared.recordFromReader(lat: lat, lon: lon, at: at, name: names.first ?? "Its last place")
+    }
+
+    // MARK: The location signal
+
+    /// Sent while it sleeps, so that iPhones passing by can place it. It needs no Wi-Fi. Nil: not known yet.
+    @Published private(set) var signalOn: Bool? = UserDefaults.standard.object(forKey: "signalOn") as? Bool
+    @Published private(set) var signalBusy = false
+    @Published private(set) var signalNote = ""
+    var onPublicKey: (Data) -> Void = { _ in }
+
+    private static let keyFile = "/.crosspoint/findmy.key", restFile = "/.crosspoint/findmy.off"
+
+    func heardAbout(_ status: [String: Any]) {
+        guard let on = status["beacon"] as? Bool else { return }
+        UserDefaults.standard.set(on, forKey: "signalOn")
+        DispatchQueue.main.async { if !self.signalBusy { self.signalOn = on } }
+    }
+
+    /// The reader's own half of the key lets this phone recognise its signal.
+    func learnKey(_ link: X4Link) {
+        guard publicKey().count != 28 else { return }
+        for file in [Self.keyFile, Self.restFile] where !link.isBroken {
+            if let key = try? link.get(file), key.count == 28 { return onPublicKey(key) }
+        }
+    }
+
+    /// Without its key the reader sends nothing. The key waits beside it on the card, so it can always be turned on again.
+    static func switchSignal(_ on: Bool, get: (String) throws -> Data, put: (Data, String) throws -> Void) throws {
+        let current = (try? get(keyFile)) ?? Data()
+        if on {
+            guard current.count != 28 else { return }
+            let kept = (try? get(restFile)) ?? Data()
+            guard kept.count == 28 else { throw X4Error.message("The signal's key is not on the reader.") }
+            try put(kept, keyFile)
+        } else {
+            guard current.count == 28 else { return }
+            try put(current, restFile)
+            guard try get(restFile) == current else { throw X4Error.message("The key could not be kept, so the signal stays on.") }
+            try put(Data([0]), keyFile)
+        }
+    }
+
+    func setSignal(_ on: Bool) {
+        guard !signalBusy else { return }
+        let before = signalOn
+        signalBusy = true
+        signalOn = on
+        signalNote = "Telling the reader."
+        DispatchQueue.global(qos: .userInitiated).async {
+            var note = "", now = before
+            do {
+                now = try Self.reach { link in
+                    try Self.switchSignal(on, get: { try link.get($0) }, put: { try link.put($0, path: $1) })
+                    return try link.ask("status")["beacon"] as? Bool
+                }
+                if now != on { note = "The reader did not take it. Try again." }
+            } catch { note = error.localizedDescription }
+            if let now { UserDefaults.standard.set(now, forKey: "signalOn") }
+            DispatchQueue.main.async { self.signalOn = now; self.signalNote = note; self.signalBusy = false }
+        }
+    }
+
+    /// Runs once the reader is on the line, and calls it if it sleeps. Its screen stays as it is.
+    private static func reach<T>(_ body: (X4Link) throws -> T) throws -> T {
+        let end = Date().addingTimeInterval(ReaderWatch.callFor)
+        defer { ReaderRadio.shared.call(.link, on: false) }
+        while true {
+            do { return try ReaderHub.shared.run(.quick, body) } catch {
+                if case X4Refusal.wrongKey = error { throw error }
+                guard ReaderHub.shared.paired else { throw error }
+                guard Date() < end else {
+                    let problem = ReaderRadio.shared.callProblem
+                    throw X4Error.message(problem.isEmpty ? "The reader did not answer, so nothing was changed." : problem)
+                }
+                ReaderRadio.shared.call(.link, on: true, key: ReaderHub.shared.linkKey())
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+        }
     }
 
     // MARK: The web page's requests

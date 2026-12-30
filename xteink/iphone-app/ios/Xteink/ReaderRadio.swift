@@ -1,8 +1,9 @@
 import Foundation
 import CoreBluetooth
 import CoreLocation
+import CryptoKit
 
-final class ReaderRadio: NSObject, CBCentralManagerDelegate, CLLocationManagerDelegate {
+final class ReaderRadio: NSObject, CBCentralManagerDelegate, CBPeripheralManagerDelegate, CLLocationManagerDelegate {
     static let shared = ReaderRadio()
 
     private var central: CBCentralManager?
@@ -14,8 +15,10 @@ final class ReaderRadio: NSObject, CBCentralManagerDelegate, CLLocationManagerDe
     private(set) var place: CLLocation?
     private var scanning = false
     var onPlace: ((CLLocation) -> Void)?
+    /// The reader's own signal was picked up, with or without Wi-Fi.
+    var onHeard: () -> Void = {}
 
-    static let doorbellNote = "A sleeping reader checks in on its own about every 30 minutes on battery. Its power button wakes it at once."
+    static let doorbellNote = "This phone calls a sleeping reader over Bluetooth. Close by, it answers within a minute. Its power button is always the quickest."
 
     func start() {
         locator.delegate = self
@@ -28,6 +31,59 @@ final class ReaderRadio: NSObject, CBCentralManagerDelegate, CLLocationManagerDe
         start()
         if central == nil { central = CBCentralManager(delegate: self, queue: .main) }
         scanIfReady()
+    }
+
+    // MARK: Calling a sleeping reader
+
+    /// `link` brings it onto the Wi-Fi with its screen left alone, `wake` starts all of it.
+    enum Call: String { case link = "X4 phone link", wake = "X4 phone wake" }
+
+    private var caller: CBPeripheralManager?
+    private var wanted: Set<Call> = []
+    private var callKey = Data()
+    private var onAir: CBUUID?
+
+    /// The other half is findbeacon in the reader's software. The name changes every five minutes.
+    static func name(_ call: Call, key: Data, at: Date = Date()) -> Data {
+        var number = UInt32(at.timeIntervalSince1970 / 300).littleEndian
+        let what = Data(call.rawValue.utf8) + withUnsafeBytes(of: &number) { Data($0) }
+        return Data(Data(HMAC<SHA256>.authenticationCode(for: what, using: SymmetricKey(data: key))).prefix(16))
+    }
+
+    func call(_ call: Call, on: Bool, key: Data = Data()) {
+        DispatchQueue.main.async {
+            if on { self.wanted.insert(call); self.callKey = key } else { self.wanted.remove(call) }
+            self.sendCall()
+        }
+    }
+
+    /// Why no call can go out, in words for the owner.
+    var callProblem: String {
+        if CBManager.authorization == .denied { return "Allow Bluetooth for Xteink in the iPhone's Settings, so it can call the reader." }
+        if caller?.state == .poweredOff { return "Turn on Bluetooth, so this phone can call the reader." }
+        return ""
+    }
+
+    func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
+        onAir = nil
+        sendCall()
+    }
+
+    private func sendCall() {
+        guard let call: Call = wanted.contains(.wake) ? .wake : wanted.first, callKey.count == 32 else {
+            caller?.stopAdvertising()
+            onAir = nil
+            return
+        }
+        guard let caller else {
+            caller = CBPeripheralManager(delegate: self, queue: .main)
+            return
+        }
+        let name = CBUUID(data: Self.name(call, key: callKey))
+        guard caller.state == .poweredOn, name != onAir else { return }
+        caller.stopAdvertising()
+        caller.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [name]])
+        onAir = name
     }
 
     var nearby: Bool {
@@ -62,9 +118,10 @@ final class ReaderRadio: NSObject, CBCentralManagerDelegate, CLLocationManagerDe
         guard let want, let payload = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data else { return }
         let body = payload.count > 2 ? payload.dropFirst(2) : payload[...]
         if Data(body) == want {
+            let news = heardAt.map { Date().timeIntervalSince($0) > 60 } ?? true
             heardAt = Date()
             rssi = RSSI.intValue
-            requestPlaceIfNeeded()
+            if news { onHeard() }
         }
     }
 

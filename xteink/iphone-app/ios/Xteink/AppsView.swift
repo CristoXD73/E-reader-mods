@@ -99,27 +99,38 @@ final class AppSender: ObservableObject {
     private func set(_ app: ReaderApp, _ state: State) { DispatchQueue.main.async { self.states[app.id] = state } }
 }
 
+/// All of them at once. AppReels shows them one by one.
 struct AppsView: View {
+    var toReels: () -> Void
+
     @EnvironmentObject var model: AppModel
     @ObservedObject private var sender = AppSender.shared
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Small apps for the reader").font(Look.font(20))
+                HStack {
+                    Text("Apps").font(Look.font(30, .light))
                     Spacer()
-                    pill("Send all", on: true) { sender.send(ReaderApp.all) }
+                    Button(action: toReels) { Label("Watch them", systemImage: "play.rectangle.on.rectangle").font(Look.font(16, .medium)) }
+                        .buttonStyle(KeyStyle(shape: .init(cornerRadius: 22), resting: Look.sky, words: Look.ink, lit: Look.bone))
+                        .frame(width: 150, height: 44)
+                }
+                Text("On your reader").font(Look.font(20, .medium))
+                grid(ReaderShow.all.filter { $0.app == nil })
+                HStack(alignment: .firstTextBaseline) {
+                    Text("To send").font(Look.font(20, .medium))
+                    Spacer()
+                    pill("Send all", on: false) { sender.send(ReaderApp.all) }
                         .disabled(sender.busy).opacity(sender.busy ? 0.4 : 1)
                 }
-                Text("They open after the next reader update. You can send them now.")
+                .padding(.top, 10)
+                Text("These open after a later reader update. You can send them now.")
                     .font(Look.font(16)).foregroundStyle(Look.quiet)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), alignment: .top)], spacing: 22) {
-                    ForEach(ReaderApp.all) { card($0) }
-                }
+                grid(ReaderShow.all.filter { $0.app != nil })
             }
             .padding(.horizontal, 20)
-            .padding(.top, 12)
+            .padding(.top, 6)
             .padding(.bottom, 100)
         }
         .background(Look.ink.ignoresSafeArea())
@@ -127,19 +138,30 @@ struct AppsView: View {
         .onAppear { sender.look() }
     }
 
-    private func card(_ app: ReaderApp) -> some View {
+    private func grid(_ shows: [ReaderShow]) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), alignment: .top)], spacing: 22) {
+            ForEach(shows) { card($0) }
+        }
+    }
+
+    private func card(_ show: ReaderShow) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let data = app.picture, let shown = ControlView.image(data) {
-                shown.resizable().scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .padding(5)
-                    .background(Look.raised, in: RoundedRectangle(cornerRadius: 12))
-                    .accessibilityHidden(true)
-            }
-            Text(app.title).font(Look.font(19, .medium))
-            Text(app.about).font(Look.font(14)).foregroundStyle(Look.quiet)
+            show.frames[show.frames.count - 1].resizable().scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .padding(8)
+                .background(show.tint, in: RoundedRectangle(cornerRadius: 16))
+                .accessibilityHidden(true)
+            Text(show.title).font(Look.font(19, .medium))
+            Text(show.about).font(Look.font(14)).foregroundStyle(Look.quiet)
                 .lineLimit(2, reservesSpace: true)
-            status(app)
+            if let app = show.app { status(app) } else {
+                pill("Open", on: false) {
+                    guard ReaderHub.shared.paired else { model.toast = "Pair the reader under Xteink first."; return }
+                    model.select(.control)
+                    ReaderWatch.shared.open(show.place)
+                }
+                .accessibilityLabel("Open \(show.title)")
+            }
         }
     }
 

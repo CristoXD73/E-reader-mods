@@ -43,7 +43,7 @@ struct NativeSendView: View {
             if items.isEmpty && model.adding == 0 { empty } else { list }
 
             VStack(spacing: 14) {
-                if !model.addNote.isEmpty { hint(model.addNote).onTapGesture { model.addNote = "" } } else if unpaired { hint("Pair the reader under Xteink first.") } else if waiting { hint("Press the reader's power button to send now. Or leave this open and it goes when the reader next wakes.") }
+                if !model.addNote.isEmpty { hint(model.addNote).onTapGesture { model.addNote = "" } } else if unpaired { hint("Pair the reader under Xteink first.") } else if waiting { hint("Calling the reader. Keep this open and the phone near it. Its power button is quickest.") }
                 HStack(spacing: 10) {
                     Button { picking = true } label: { wide("Add books").foregroundStyle(Look.ink).background(Look.marigold, in: Capsule()) }
                     PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) {

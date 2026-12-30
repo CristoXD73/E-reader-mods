@@ -7,20 +7,31 @@ struct BrowseView: View {
 
     private static let places = ["Books", "Wallpapers", "Manga", "Fonts", "Apps"]
 
+    @AppStorage("appsView") private var appsView = "reels"
+
     var body: some View {
-        VStack(spacing: 0) {
-            Chips(names: Self.places, chosen: place, tint: Look.sky) { place = $0 }
-                .padding(.vertical, 10)
-            switch place {
-            case "Wallpapers": MuseumView()
-            case "Manga": WebPane(url: model.page("manga.html")).ignoresSafeArea(edges: .bottom)
-            case "Fonts": FontsView()
-            case "Apps": AppsView()
-            default: StoreView()
+        if place == "Apps", appsView == "reels" {
+            ZStack(alignment: .top) {
+                AppReels { appsView = "grid" }
+                chips.padding(.vertical, 10)
             }
+            .foregroundStyle(Look.bone)
+        } else {
+            VStack(spacing: 0) {
+                chips.padding(.vertical, 10)
+                switch place {
+                case "Wallpapers": MuseumView()
+                case "Manga": WebPane(url: model.page("manga.html")).ignoresSafeArea(edges: .bottom)
+                case "Fonts": FontsView()
+                case "Apps": AppsView { appsView = "reels" }
+                default: StoreView()
+                }
+            }
+            .foregroundStyle(Look.bone)
         }
-        .foregroundStyle(Look.bone)
     }
+
+    private var chips: some View { Chips(names: Self.places, chosen: place, tint: Look.sky) { place = $0 } }
 }
 
 // MARK: - Books
