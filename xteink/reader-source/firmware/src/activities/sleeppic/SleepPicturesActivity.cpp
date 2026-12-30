@@ -18,7 +18,7 @@ using sleeppictures::Kind;
 
 namespace {
 constexpr int AT_ONCE = 3;  // the page is drawn again after so many new pictures, or when the last one came
-constexpr unsigned long LONGEST_TRY = 60000;
+constexpr unsigned long LONGEST_TRY = 60000, WORTH_SAYING = 900;
 constexpr const char* TABS[] = {"All", "Covers", "Manga", "Pictures"};
 constexpr int TAB_COUNT = 4;
 
@@ -72,6 +72,7 @@ void SleepPicturesActivity::choose(const int to) {
   {
     RenderLock lock;
     tab = to;
+    saved = false;
     page = fresh = 0;
     trouble = nullptr;
     sift();
@@ -163,7 +164,7 @@ void SleepPicturesActivity::loop() {
       large = largeNow->cover;
       odd = largeNow->odd;
       at = wanted;
-      kept = false;
+      saved = false;
       view = View::Large;
     }
     largeNow.reset();
@@ -181,9 +182,23 @@ void SleepPicturesActivity::loop() {
     }
     RenderLock lock;
     saving.reset();
-    kept = good;
     trouble = good ? nullptr : "It could not be saved";
+    if (good) {
+      // Back to the same page by itself, with the picture marked; the first of the list is what the file is now.
+      const Item& chosen = items[shown[at]];
+      nowPath = chosen.source.path;
+      for (Item& item : items)
+        if (item.source.kind == Kind::Now && chosen.cover) item.cover = chosen.cover;
+      saved = true;
+      view = View::List;
+      large.reset();
+      LOG_INF("SLEEPPIC", "Kept, back to the list");
+    }
     lock.unlock();
+    requestUpdate();
+  }
+  if (opening && !slowOpening && millis() - openingSince > WORTH_SAYING) {
+    slowOpening = true;
     requestUpdate();
   }
   if (view == View::Trying && millis() - tryingSince > LONGEST_TRY) tryIt(false);
@@ -226,7 +241,7 @@ void SleepPicturesActivity::buildScreen(UiScreen& screen) {
     if (action >= 0) screen.frame().hit(place, ACTION_BAR, static_cast<int16_t>(action), fui::InputTouch);
   };
   const int third = bar.width / 3;
-  if (opening) {
+  if (opening && slowOpening) {
     way(0, bar.width, "Opening the picture", -1);
   } else if (finding) {
     way(0, bar.width, "Looking for pictures", -1);
@@ -235,7 +250,7 @@ void SleepPicturesActivity::buildScreen(UiScreen& screen) {
   } else {
     char number[24];
     snprintf(number, sizeof(number), "%d / %d", page + 1, pages());
-    way(third, third, number, -1);
+    way(saved ? 80 : third, saved ? bar.width - 160 : third, saved ? "Sleep screen saved" : number, -1);
     if (page > 0) way(0, third, "<", PREVIOUS_PAGE);
     if (page + 1 < pages()) way(third * 2, third, ">", NEXT_PAGE);
   }
@@ -274,7 +289,7 @@ void SleepPicturesActivity::buildScreen(UiScreen& screen) {
     const Item& item = self->items[self->shown[index]];
     if (item.cover) greycovers::place(self->renderer, item.cover, rect.x, rect.y);
     self->renderer.drawRect(rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2);
-    if (item.source.kind == Kind::Now && SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::CUSTOM) {
+    if ((item.source.kind == Kind::Now || item.source.path == self->nowPath) && SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::CUSTOM) {
       auto style = refreshSharedUiThemeTokens(self->uiTarget).smallText;
       style.maxLines = 1;
       style.bold = true;
@@ -303,6 +318,7 @@ void SleepPicturesActivity::turn(const int by) {
   {
     RenderLock lock;
     page = to;
+    saved = false;
     fresh = 0;
     trouble = nullptr;
   }
@@ -328,6 +344,8 @@ void SleepPicturesActivity::open(const int index, const bool wholePicture) {
   {
     RenderLock lock;
     wanted = index;
+    slowOpening = false;
+    openingSince = millis();
     whole = wholePicture;
     trouble = nullptr;
     largeNow = std::make_shared<Answer>();
@@ -336,7 +354,6 @@ void SleepPicturesActivity::open(const int index, const bool wholePicture) {
       return answer->cover != nullptr;
     });
   }
-  requestUpdate();
 }
 
 void SleepPicturesActivity::tryIt(const bool on) {
@@ -358,12 +375,9 @@ void SleepPicturesActivity::tryIt(const bool on) {
 
 void SleepPicturesActivity::keep() {
   if (saving || !large) return;
-  {
-    RenderLock lock;
-    trouble = nullptr;
-    saving = worker::ask([picture = large](worker::Ticket&) { return sleeppictures::use(*picture); });
-  }
-  requestUpdate();
+  RenderLock lock;
+  trouble = nullptr;
+  saving = worker::ask([picture = large](worker::Ticket&) { return sleeppictures::use(*picture); });
 }
 
 void SleepPicturesActivity::button(const int x, const int width, const char* label, const bool filled) const {
@@ -379,7 +393,7 @@ void SleepPicturesActivity::button(const int x, const int width, const char* lab
 void SleepPicturesActivity::drawBar() const {
   renderer.fillRect(0, BAR_Y, sleeppictures::WIDTH, sleeppictures::HEIGHT - BAR_Y, false);
   renderer.fillRect(0, BAR_Y, sleeppictures::WIDTH, 2);
-  const char* say = saving ? "Saving" : opening ? "Opening the picture" : kept ? "This is your sleep screen now" : trouble;
+  const char* say = opening && slowOpening ? "Opening the picture" : trouble;
   if (say) {
     renderer.drawCenteredText(UI_12_FONT_ID, BAR_Y + 38 - renderer.getLineHeight(UI_12_FONT_ID) / 2, say, true, EpdFontFamily::BOLD);
     return;
@@ -397,23 +411,14 @@ void SleepPicturesActivity::drawBar() const {
 void SleepPicturesActivity::tapped(const int x, const int y) {
   if (view == View::Trying) return tryIt(false);
   if (opening || saving) return;
-  if (kept || trouble || y < BAR_Y) {
-    // After a choice any tap leads back; before it a tap on the picture shows it alone.
-    if (!kept && !trouble) return tryIt(true);
-    const bool again = kept;
+  if (trouble) {
     {
       RenderLock lock;
       trouble = nullptr;
-      if (again) {
-        view = View::List;
-        large.reset();
-        kept = false;
-        page = 0;
-      }
     }
-    if (again) look();  // the first of the list is another one now
     return requestUpdate();
   }
+  if (y < BAR_Y) return tryIt(true);
   if (odd && x < 158) return open(at, !whole);
   if (x < (odd ? 306 : 240)) return tryIt(true);
   keep();
@@ -438,20 +443,17 @@ bool SleepPicturesActivity::handleCustomInput() {
     if (view == View::Trying) {
       tryIt(false);
     } else if (!opening && !saving) {
-      const bool again = kept;
       {
         RenderLock lock;
         view = View::List;
         large.reset();
-        kept = false;
         trouble = nullptr;
       }
-      if (again) look();
       requestUpdate();
     }
   } else if (by != 0) {
     if (view == View::Trying) tryIt(false);
-    else if (!kept) open(at + by, false);
+    else open(at + by, false);
   } else if (mappedInput.wasScreenTapped(x, y)) {
     tapped(x, y);
   }
@@ -468,7 +470,7 @@ void SleepPicturesActivity::render(RenderLock&&) {
   if (view == View::List) {
     drawList();
     const int from = page * perPage, to = std::min(from + perPage, listCount());
-    const bool ready = !finding && !opening && std::all_of(shown.begin() + from, shown.begin() + to, [&](const int i) { return items[i].cover != nullptr; });
+    const bool ready = !finding && std::all_of(shown.begin() + from, shown.begin() + to, [&](const int i) { return items[i].cover != nullptr; });
     // Black and white dots while pictures are still coming, the greys when the page is complete.
     if (!ready || !greycovers::show(renderer)) renderer.displayBuffer(HalDisplay::FAST_REFRESH);
     return;
@@ -478,13 +480,7 @@ void SleepPicturesActivity::render(RenderLock&&) {
   greycovers::place(renderer, large, 0, 0);
   if (view == View::Large) {
     greycovers::spare(0, BAR_Y, sleeppictures::WIDTH, sleeppictures::HEIGHT - BAR_Y);
-    drawBar();
-    // Only the words changed: the picture above them stays as it is on the screen.
-    if (opening || saving || kept || trouble) {
-      greycovers::keep(renderer);
-      renderer.displayWindow(0, BAR_Y, sleeppictures::WIDTH, sleeppictures::HEIGHT - BAR_Y);
-      return;
-    }
+    drawBar();  // always with the whole page: a quick refresh of the bar alone leaves the old buttons behind the words
   }
   if (!greycovers::show(renderer)) renderer.displayBuffer(HalDisplay::HALF_REFRESH);
 }

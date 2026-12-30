@@ -197,11 +197,13 @@ std::vector<Source> find(const std::vector<RecentBook>& shelf) {
 }
 
 greycovers::Cover small(const Source& source, const int width, const int height) {
+  // The sleep screen has the same name, size and often date whatever is on it, so it is never taken from the kept ones.
+  const bool keeps = source.kind != Kind::Now;
   const std::string path = smallPath(source, width, height);
   if (path.empty()) return nullptr;
   auto made = std::make_shared<manga::Picture>(blank(width, height, 0xFF));
   if (!made->data) return nullptr;
-  {
+  if (keeps) {
     HalFile file;
     if (Storage.exists(path.c_str()) && Storage.openFileForRead("SLEEPPIC", path, file) && file.size() == made->bytes() &&
         file.read(made->data.get(), made->bytes()) == static_cast<int>(made->bytes()))
@@ -213,7 +215,7 @@ greycovers::Cover small(const Source& source, const int width, const int height)
   *made = manga::pressCover(bytes.get(), size, width, height);
   if (!made->data) return nullptr;
   HalFile file;
-  if (Storage.ensureDirectoryExists(SMALL) && Storage.openFileForWrite("SLEEPPIC", path, file)) file.write(made->data.get(), made->bytes());
+  if (keeps && Storage.ensureDirectoryExists(SMALL) && Storage.openFileForWrite("SLEEPPIC", path, file)) file.write(made->data.get(), made->bytes());
   return made;
 }
 

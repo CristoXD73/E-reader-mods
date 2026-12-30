@@ -75,7 +75,11 @@ class SleepPicturesActivity final : public UiListActivity {
   View view = View::List;
   greycovers::Cover large;
   int at = -1;  // which of the shown ones is large
-  bool whole = false, odd = false, kept = false;
+  bool whole = false, odd = false;
+  bool saved = false;       // said under the list until the next step
+  std::string nowPath;      // what was made the sleep screen here
+  bool slowOpening = false;  // only then it is said that a picture is being opened
+  unsigned long openingSince = 0;
   const char* trouble = nullptr;
   bool lightAgain = false;
   unsigned long tryingSince = 0;
