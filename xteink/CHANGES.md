@@ -2,6 +2,12 @@
 
 The newest version is on top.
 
+## 2.1.0-ours6, build 1229.2044
+
+- The PC may open the screen that waits for a library book (link command open, what=librarycard).
+- PC app: a new .acsm file in Downloads goes to the reader by itself. The app wakes the reader, waits while somebody reads, has it get the book and leads it back home or to sleep. Each file is taken once and stays in Downloads.
+- iPhone app: built on a Mac at GitHub, from Windows. See iphone-app/WINDOWS.md.
+
 ## PC app, 2026-12-29
 
 - The PC app Send to Xteink is in the repo now, in pc-app/send-to-xteink, with x4wifi.py next to it. The simulator tests are in simulator-tests. Folders in the user's home are written as YOU.

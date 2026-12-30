@@ -60,4 +60,11 @@ library.take(TICKET); time.sleep(1); reader(); s = until("done", "failed"); say(
 library.take(TICKET.replace(b"Made-up", b"USED")); s = until("done", "failed"); time.sleep(1.5); say("a used ticket is told apart, and does not stay on the card", s["step"] == "failed" and "already used" in s["why"] and not card, s["why"])
 addon[0] = False; library.again(); s = until("done", "failed"); say("a missing add-on is told", "add-on is missing" in s["why"], s["why"]); time.sleep(2)
 say("no hidden browser and no folder stays behind", leftovers() <= before and "xteink-library-" not in subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | % CommandLine"], capture_output=True, text=True).stdout)
+# By itself: a file in a folder, a reader that sleeps, one that is being read on.
+addon[0] = True; library.clear(); drop = pathlib.Path(tempfile.mkdtemp()); calls = []; answers = ["reading", "slept"]; real = library.there; opened = [False]
+def pretend(ring): calls.append(ring); a = answers.pop(0) if len(answers) > 1 else answers[0]; opened[0] = opened[0] or a == "slept"; return a
+library.helper = pretend; library.there = lambda: real() if opened[0] else None
+threading.Thread(target=library.watch, args=(drop, drop / "seen.json"), daemon=True).start(); n = len(jobs)
+(drop / "note.acsm").write_bytes(b"junk"); (drop / "Book.acsm").write_bytes(TICKET.replace(b"Made-up", b"Third")); time.sleep(6); say("somebody is reading: it waits", library.state()["step"] == "waiting" and not opened[0])
+s = until("done", "failed", most=45); say("then the book goes by itself", s["step"] == "done" and len(jobs) == n + 1, str(s)); time.sleep(6); say("each file only once, and it stays in Downloads", len(jobs) == n + 1 and (drop / "Book.acsm").exists() and len(json.loads((drop / "seen.json").read_text())) == 1); say("the call is rare", calls.count(True) == 1, str(calls))
 print("ALL GOOD" if not bad else f"{bad} WRONG"); sys.exit(bad)

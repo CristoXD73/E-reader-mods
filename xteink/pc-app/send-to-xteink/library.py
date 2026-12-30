@@ -3,14 +3,16 @@ ticket for one book). This puts it on the reader, where the add-on "libby" gets 
 locked to the reader and ends with the loan. Nobody's Libby account, card number or PIN comes near this app.
 
 The add-on is a web page that the reader serves while File Transfer is open. A browser without a window opens that page here."""
-import json, pathlib, re, secrets, shutil, subprocess, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
+import hashlib, json, pathlib, re, secrets, shutil, subprocess, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from fit import CannotFit
 
 ADDRESS = pathlib.Path(__file__).resolve().parent.parent / "link" / "last-address"
 BROWSERS = [pathlib.Path(p) for p in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Google\Chrome\Application\chrome.exe")]
 WAIT_FOR, BOOK_FOR = 15 * 60, 12 * 60  # seconds: for the reader, for the book
+PATIENT = 24 * 3600  # a file that was found by itself waits this long for the reader
 base = None  # a test puts its own reader here
+helper = None  # and its own hand
 lock = threading.Lock(); now = {"step": "empty", "title": "", "why": "", "run": 0}; ticket = {"raw": b""}
 WHY = (("ALREADY_FULFILLED", "This file was already used on another device. Return the book in Libby, borrow it again and make a new file."),
        ("EXPIRED", "This file is too old. Make a new one in Libby."), ("E_GOOGLE_DEVICE_LIMIT", "The library says that too many devices were used for this book."), ("DEVICE_LIMIT", "The library says that too many devices were used for this book."),
@@ -30,12 +32,12 @@ def state():
     with lock: return {k: now[k] for k in ("step", "title", "why")}
 
 
-def take(raw):
+def take(raw, patient=False):
     title = read(raw)
     with lock:
         if now["step"] in ("sending", "getting"): raise CannotFit("One book is still on its way. Wait until it is there.")
         ticket["raw"] = raw; now.update(step="waiting", title=title, why="", run=now["run"] + 1); run = now["run"]
-    threading.Thread(target=travel, args=(run,), daemon=True).start(); return state()
+    threading.Thread(target=travel, args=(run, patient), daemon=True).start(); return state()
 
 
 def again():
@@ -104,17 +106,76 @@ def fetch(path, step):
             time.sleep(.3)
 
 
-def travel(run):
+def lift(ring):
+    """Has the reader open its Library card screen. "reading": somebody reads right now, leave it alone; "slept": it was asleep; None: not found."""
+    if helper: return helper(ring)
+    if base: return None
+    import hand
+    def does(r):
+        s = r.ask("status"); asleep = s["state"] == "nap"; on = s.get("screen", "")
+        if not asleep and "Reader" in on and s.get("idle", 0) < 600: return "reading"
+        if asleep: r.wake(3)
+        if on != "CrossPointWebServer": r.ask("open", what="librarycard")
+        return "slept" if asleep else "open"
+    try: return hand.ask(does, ring)
+    except hand.X4Error as e: return "old" if "no such book or screen" in str(e) else None
+    except OSError: return None
+
+
+def settle(slept):
+    """Back to the home screen, where the new book is, and to sleep if it slept before."""
+    if helper or base: return
+    import hand
+    try:
+        time.sleep(4); hand.ask(lambda r: r.ask("open", what="home"))
+        if slept: time.sleep(12); hand.ask(lambda r: r.ask("sleep"))
+    except (OSError, hand.X4Error): pass
+
+
+def watch(folder, seen_file):
+    """Takes each new .acsm file out of the Downloads folder by itself. The file stays where it is; each one is taken once."""
+    try: seen = set(json.loads(seen_file.read_text()))
+    except (OSError, ValueError): seen = set()
+    tries, unfit = {}, {}
+    def done(mark): seen.add(mark); seen_file.write_text(json.dumps(sorted(seen)))
+    while True:
+        time.sleep(2)
+        try: files = sorted((f for f in folder.glob("*.acsm") if time.time() - f.stat().st_mtime < 2 * 86400), key=lambda f: f.stat().st_mtime)
+        except OSError: continue
+        for f in files:
+            try:
+                if unfit.get(f) == f.stat().st_mtime: continue
+                raw = f.read_bytes(); mark = hashlib.sha256(raw).hexdigest()
+                if mark in seen: continue
+                read(raw)
+            except OSError: continue
+            except CannotFit: unfit[f] = f.stat().st_mtime; continue
+            if state()["step"] in ("waiting", "sending", "getting"): break  # one after the other
+            try: take(raw, True)
+            except CannotFit: break
+            while (s := state())["step"] in ("waiting", "sending", "getting"): time.sleep(1)
+            tries[mark] = tries.get(mark, 0) + 1
+            passing = s["step"] == "failed" and any(w in s["why"] for w in ("stopped answering", "did not take", "restarted", "took too long"))
+            if passing and tries[mark] < 3: time.sleep(20); continue
+            done(mark)
+
+
+def travel(run, patient=False):
     def step(name, **more):
         with lock:
             if now["run"] == run: now.update(step=name, **more)
-    path = None
+    path = None; lifted = None; next_try = rung = 0
     try:
-        until = time.time() + WAIT_FOR
+        until = time.time() + (PATIENT if patient else WAIT_FOR)
         while (found := there()) is None:
             with lock:
                 if now["run"] != run: return
             if time.time() > until: raise CannotFit("Your Xteink was not found. Open File Transfer on it and try again.")
+            if time.time() > next_try:
+                ring = time.time() - rung > 300  # calling over Bluetooth is not for every try: keyboards and mice use it too
+                if ring: rung = time.time()
+                got = lift(ring); next_try = time.time() + (60 if got in ("open", "slept") else 20 if got == "reading" else 15)
+                if got in ("open", "slept"): lifted = "slept" if "slept" in (got, lifted) else got
             time.sleep(2)
         if not found: raise CannotFit("The Libby add-on is missing on your Xteink, or add-ons are switched off.")
         with lock:
@@ -126,6 +187,7 @@ def travel(run):
     except CannotFit as e: step("failed", why=str(e))
     except Exception as e: step("failed", why="Your Xteink did not take the file. Try again."); print("LIBRARY", type(e).__name__)
     finally:
+        if lifted and state()["step"] in ("done", "failed"): threading.Thread(target=settle, args=(lifted == "slept",), daemon=True).start()
         if path:  # the ticket that did not work does not stay on the card
             try: ask("/delete", form(path=path), "application/x-www-form-urlencoded")
             except OSError: pass

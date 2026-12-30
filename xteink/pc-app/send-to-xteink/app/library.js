@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id), page = document.querySelector(".library");
-const SAYS = { waiting: "Waiting for your Xteink. On it, open Book sites, Library card, Lists, Get a book I borrowed.", sending: "Putting the file on your Xteink.", getting: "Your Xteink is getting the book from the library. This can take a few minutes.", done: "It is on your Xteink, in the folder Libby. Go back there and open it from your books." };
+const SAYS = { waiting: "Waiting for your Xteink. It must be near your Wi-Fi. If you are reading on it, the book comes when you stop.", sending: "Putting the file on your Xteink.", getting: "Your Xteink is getting the book from the library. This can take a few minutes.", done: "It is on your Xteink, in the folder Libby. Go back there and open it from your books." };
 let timer;
 async function ask(path, body) { const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "X-Xteink": "1" }, body }); const s = await r.json().catch(() => ({})); if (!r.ok) throw Error(s.why || "The app on your PC does not answer."); return s; }
 function paint(s) {

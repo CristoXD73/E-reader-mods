@@ -419,4 +419,4 @@ class Server(http.server.ThreadingHTTPServer):
 
 
 if __name__ == "__main__":
-    server = Server(("127.0.0.1", PORT), App); begin(); send([]); threading.Thread(target=lambda: (fit.fit, sites.look), daemon=True).start(); server.serve_forever()  # a second one stops at the port, before it touches the box
+    server = Server(("127.0.0.1", PORT), App); begin(); send([]); threading.Thread(target=lambda: (fit.fit, sites.look), daemon=True).start(); DEMO or threading.Thread(target=lambda: library.watch(pathlib.Path.home() / "Downloads", BOX / "library-seen.json"), daemon=True).start(); server.serve_forever()  # a second one stops at the port, before it touches the box

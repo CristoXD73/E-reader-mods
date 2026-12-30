@@ -13,7 +13,7 @@
   <header><h1>Library card</h1><a class="chip" href="/#store">All my sites</a></header>
   <ol>
     <li><h2>Borrow a book in Libby</h2>
-      <p>Then open Manage Loan, Read With, and choose EPUB. Libby saves a small file. If EPUB is not there, the library has this book only for Libby itself.</p>
+      <p>Then, in Libby on this PC: Manage Loan, Read With, EPUB. That is all you do. If EPUB is not there, the library has this book only for Libby itself.</p>
       <a class="white dark" href="https://libbyapp.com/shelf" target="_blank" rel="noopener noreferrer">Open Libby</a>
       <section id="card" hidden>
         <h3>My card</h3>
@@ -22,11 +22,9 @@
         <div id="have"><p id="which"></p><div class="two"><button class="white dark" id="copynumber">Copy number</button><button class="white dark" id="copypin">Copy PIN</button></div><button id="forget">Remove my card</button></div>
         <p id="cardsays" role="status"></p>
       </section></li>
-    <li><h2>Give me that file</h2>
-      <p>Its name ends in .acsm. You can also drop it anywhere on this page.</p>
+    <li><h2>It goes to your Xteink</h2>
+      <p>This app finds Libby’s file in Downloads by itself, wakes your Xteink and has it get the book. If you are reading, it waits until you stop. A file from somewhere else you can give here.</p>
       <input type="file" id="file" accept=".acsm,application/vnd.adobe.adept+xml" hidden><button class="white" id="choose">Choose the file</button></li>
-    <li><h2>Get your Xteink ready</h2>
-      <p>It is in Book sites, Library card, under Lists: Get a book I borrowed. If you do not see it there, open File Transfer and choose Join a Network. The book comes by itself. Leave that screen open until it is there.</p></li>
   </ol>
   <section id="book" hidden><h2 id="title"></h2><p id="says" role="status"></p><div class="two"><button class="white" id="again">Try again</button><button class="white dark" id="clear">Cancel</button></div></section>
   <p class="problem" id="bad" role="alert" hidden></p>

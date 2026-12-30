@@ -930,6 +930,8 @@ bool doOpen(const std::string& what) {
     activityManager.goToWordle();
   } else if (what == "apps") {
     activityManager.goToApps();
+  } else if (what == "librarycard") {
+    activityManager.goToLibraryCard();
   } else if (what == "findmy") {
     activityManager.goToFindMy();
   } else if (what == "battery") {
