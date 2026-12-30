@@ -28,6 +28,10 @@
 !/link/key.py
 !/bin/x4install
 
+!pc-app/send-to-xteink/*.cmd
+!pc-app/send-to-xteink/app/*
+!pc-app/send-to-xteink/test-reader/*.html
+!simulator-tests/test-cover.jpg
 pc-app/**/box*/
 pc-app/**/venv/
 pc-app/**/*.acsm
