@@ -4,12 +4,15 @@
 #include <HalDisplay.h>
 #include <Logging.h>
 
+#include <algorithm>
+#include <iterator>
 #include <vector>
 
 #include "SoftInk.h"
 
 namespace freeink {
 extern bool quickImage;
+extern uint16_t grayPart[4];
 }
 
 namespace greycovers {
@@ -145,6 +148,31 @@ bool show(GfxRenderer& renderer) {
   LOG_INF("COVER", "%u covers in greys: ready in %lu ms, panel %lu ms", static_cast<unsigned>(spots.size()), sentAt - from,
           millis() - sentAt);
   return true;
+}
+
+bool showPart(GfxRenderer& renderer, const int x, const int y, const int width, const int height) {
+  if (width <= 0 || height <= 0) return false;
+  const int wide = renderer.getDisplayWidthBytes() * 8;
+  const int one = wayFor(renderer, x, y).start, other = wayFor(renderer, x + width - 1, y + height - 1).start;
+  const int left = std::min(one % wide, other % wide) & ~7, right = std::max(one % wide, other % wide) | 7;
+  const int top = std::min(one / wide, other / wide), bottom = std::max(one / wide, other / wide);
+  const int part[4] = {left, top, right - left + 1, bottom - top + 1};
+  std::copy(std::begin(part), std::end(part), freeink::grayPart);
+  LOG_INF("COVER", "Only %dx%d at %d,%d of the panel", part[2], part[3], part[0], part[1]);
+  const bool good = show(renderer);
+  std::fill(std::begin(freeink::grayPart), std::end(freeink::grayPart), uint16_t{0});
+  return good;
+}
+
+uint32_t sumOf(const GfxRenderer& renderer, const int x, const int y, const int width, const int height) {
+  const Way way = wayFor(renderer, x, y);
+  const uint8_t* frame = renderer.getFrameBuffer();
+  uint32_t sum = 2166136261u;
+  for (int py = 0; py < height; ++py) {
+    int at = way.start + py * way.down;
+    for (int px = 0; px < width; ++px, at += way.right) sum = (sum ^ (frame[at >> 3] >> (7 - (at & 7)) & 1)) * 16777619u;
+  }
+  return sum;
 }
 
 void keep(const GfxRenderer& renderer) {

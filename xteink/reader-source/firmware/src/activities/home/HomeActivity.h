@@ -109,6 +109,7 @@ class HomeActivity final : public Activity {
   OptionPopup popup;  // "Change cover?"
   std::atomic<bool> onlySmall{false};  // nothing but the clock or the ring around a cover moved
   bool inGreys = false;                // what the panel shows
+  uint32_t shownWeek = 0;              // the sum of the rows below the book on the Desk, as the panel shows them
 
  public:
   explicit HomeActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,

@@ -19,6 +19,7 @@
 #include <Xtc.h>
 
 #include <algorithm>
+#include <utility>
 #include <cstring>
 #include <vector>
 
@@ -232,15 +233,19 @@ void HomeActivity::checkAuthors() {
 
 void HomeActivity::showPage() {
   const bool small = onlySmall.exchange(false);
-  if (small && inGreys) {
+  const int wide = renderer.getScreenWidth(), high = renderer.getScreenHeight();
+  const bool desk = coverGridUi->onDesk() && coverGridUi->clockBottom() > 0;
+  const int weekTop = coverGridUi->weekTop();
+  const uint32_t week = desk ? greycovers::sumOf(renderer, 0, weekTop, wide, high - weekTop) : 0;
+  const bool sameWeek = week == std::exchange(shownWeek, week);
+  // A quick refresh leaves the old digit visible under the new one: what the greys drew only they take away.
+  if (small && inGreys && desk && greycovers::showPart(renderer, 0, 0, wide, coverGridUi->clockBottom())) {
+    if (!sameWeek) greycovers::showPart(renderer, 0, weekTop, wide, high - weekTop);
+    return;
+  }
+  if (small && inGreys && !desk) {
     greycovers::keep(renderer);
-    const int wide = renderer.getScreenWidth(), high = renderer.getScreenHeight();
-    if (coverGridUi->onDesk() && coverGridUi->clockBottom() > 0) {
-      renderer.displayWindow(0, 0, wide, coverGridUi->clockBottom());
-      renderer.displayWindow(0, coverGridUi->weekTop(), wide, high - coverGridUi->weekTop());
-    } else {
-      renderer.displayWindow(0, 0, wide, high);
-    }
+    renderer.displayWindow(0, 0, wide, high);
     softink::settle();
     return;
   }

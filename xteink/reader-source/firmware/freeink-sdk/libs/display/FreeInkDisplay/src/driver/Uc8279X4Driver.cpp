@@ -34,6 +34,8 @@
 
 namespace freeink {
 bool quickImage = false;
+// The part of the panel that the next direct grey refresh drives: x, y, width, height. No width: all of it.
+uint16_t grayPart[4] = {0, 0, 0, 0};
 namespace {
 // UC8279 (800x480 X4 Pro variant) command set — UC81xx KW family, per the vendor
 // X4 Pro display hardware reference.
@@ -986,11 +988,24 @@ void Uc8279X4Driver::displayGray(EpdBus& bus, const uint8_t* fb, bool turnOff, c
   }
   _grayImagePass = false;
   bus.cmd(CMD_VCOM_DATA_INTERVAL);
-  bus.data(_cfg.cdiAa);  // constant 0x97 every AA refresh (stock; no first/later split)
+  const bool part = _directGrayPass && imagePacket && grayPart[2] >= 8 && grayPart[3] > 0 && grayPart[0] % 8 == 0 && grayPart[2] % 8 == 0 &&
+                    grayPart[0] + grayPart[2] <= _w && grayPart[1] + grayPart[3] <= _h;
+  bus.data(part ? _cfg.cdiBwFast : _cfg.cdiAa);  // constant 0x97 every AA refresh (stock; no first/later split)
   _grayRefreshedOnce = true;
 
   powerOnIfNeeded(bus, " 8279x4_gray_PON", imagePacket != nullptr);
 
+  if (part) {
+    // The window as in startBwRefresh(): outside of it nothing is driven.
+    const uint16_t top = static_cast<uint16_t>(_cfg.gateOffset + grayPart[1]);
+    bus.cmd(CMD_PARTIAL_IN);
+    bus.cmd(CMD_PARTIAL_WINDOW);
+    for (const uint16_t v : {grayPart[0], static_cast<uint16_t>(grayPart[0] + grayPart[2] - 1), top, static_cast<uint16_t>(top + grayPart[3] - 1)}) {
+      bus.data(static_cast<uint8_t>(v >> 8));
+      bus.data(static_cast<uint8_t>(v & 0xFF));
+    }
+    bus.data(0x01);
+  }
   // The reference rewrites PSR once more between PON and DRF.
   bus.cmd(CMD_PANEL_SETTING);
   bus.data(psr);
@@ -998,6 +1013,7 @@ void Uc8279X4Driver::displayGray(EpdBus& bus, const uint8_t* fb, bool turnOff, c
 
   bus.cmd(CMD_DISPLAY_REFRESH);
   bus.waitBusy((_directGrayPass ? " 8279x4_DIRECT_GRAY_DRF" : " 8279x4_gray"));
+  if (part) bus.cmd(CMD_PARTIAL_OUT);
   if (imagePacket) {
     bus.cmd(CMD_PLL);
     bus.data(pll());

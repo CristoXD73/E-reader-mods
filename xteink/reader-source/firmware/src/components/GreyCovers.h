@@ -28,6 +28,10 @@ void spare(int x, int y, int width, int height);
 
 // False: nothing was shown, because there are no covers, the colours are turned over or the panel cannot.
 bool show(GfxRenderer& renderer);
+// The same, but only this part of the screen is refreshed; the rest must be on the panel already.
+bool showPart(GfxRenderer& renderer, int x, int y, int width, int height);
+// Tells whether a part of the frame is another one than before.
+uint32_t sumOf(const GfxRenderer& renderer, int x, int y, int width, int height);
 // The covers are in greys on the panel; this makes a newly drawn frame fit to them, so a small part of the page can be
 // refreshed without touching them.
 void keep(const GfxRenderer& renderer);
