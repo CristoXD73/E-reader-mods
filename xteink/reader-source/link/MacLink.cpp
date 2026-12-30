@@ -97,6 +97,8 @@ RTC_NOINIT_ATTR uint32_t napMissMagic;
 RTC_NOINIT_ATTR uint32_t napMisses;
 RTC_DATA_ATTR uint32_t napDueIn;  // seconds of sleep left before the next nap; signals for iPhones come in between
 constexpr uint32_t NAP_WAKE_MAGIC = 0x4E415057;
+constexpr uint32_t NAP_CALL_MAGIC = 0x4E415043;  // the same start, but a phone or the PC asked for it
+constexpr uint32_t CALLED_MS = 60000;            // that long it waits for the caller, with the Wi-Fi
 constexpr uint32_t NAP_MISS_MAGIC = 0x4E41504D;
 
 // --- Seal: HMAC-SHA256 -------------------------------------------------------------------
@@ -191,6 +193,10 @@ MappedInputManager* input = nullptr;
 bool reached(const uint32_t deadline) { return static_cast<int32_t>(millis() - deadline) >= 0; }
 
 void dropWork();
+[[noreturn]] void restartNow(bool asPowerWake, bool called = false);
+
+// Woken by a call: the Wi-Fi has the radio, and the Bluetooth page turner waits until the caller is gone.
+bool called = false;
 
 void closeClient() {
   if (clientFd >= 0) ::close(clientFd);
@@ -968,6 +974,7 @@ bool doStatus() {
   doc["up"] = millis() / 1000;
   doc["beacon"] = findbeacon::ready();
   doc["signals"] = findbeacon::sent();
+  doc["hearsPhone"] = true;
   doc["card"] = !cardMissing;
   if (!cardMissing) doc["cardSize"] = static_cast<double>(Storage.sdTotalBytes());
   const auto heap = HalMemory::getInternalHeap();
@@ -1229,6 +1236,10 @@ void keepNetwork() {
 
 enum class Net : uint8_t { Off, Joining, Up };
 Net net = Net::Off;
+bool callerHere() {
+  if (clientFd >= 0 || job || (awakeUntil != 0 && !reached(awakeUntil))) return true;
+  return millis() - (everServed ? lastCommandAt : 0) < CALLED_MS;
+}
 uint32_t netSince = 0;
 uint32_t tryAgainAt = 0;
 size_t candidate = 0;
@@ -1239,7 +1250,20 @@ void tickWifi() {
   // A Bluetooth page turner needs the radio while reading; network screens run it themselves.
   const bool turner = SETTINGS.ble.enabled != 0 &&
                       (SETTINGS.ble.peerAddr[0] != 0 || strcmp(activityManager.currentScreenName(), "BleSettings") == 0);
-  const bool leaveAlone = turner || (activityManager.preventAutoSleep() && !ourWifi);
+  if (called && !callerHere()) {
+    called = false;
+    LOG_INF("LINK", "The caller is gone");
+    if (turner && ourWifi) {  // the page turner's turn
+      closeSockets();
+      WiFi.disconnect(true);
+      WiFi.mode(WIFI_OFF);
+      ourWifi = false;
+      whereabouts::offline();
+      net = Net::Off;
+      return;
+    }
+  }
+  const bool leaveAlone = (turner && !called) || (activityManager.preventAutoSleep() && !ourWifi);
 
   if (connected) {
     if (net != Net::Up) {
@@ -1300,16 +1324,17 @@ void tickWifi() {
   }
 }
 
-[[noreturn]] void restartNow(const bool asPowerWake) {
+[[noreturn]] void restartNow(const bool asPowerWake, const bool byCall) {
   delay(150);  // the last answer has to leave first
   closeSockets();
   if (napping) batterylog::background(batterylog::User::PcLink, gpio.isUsbConnected(), 0, millis());
   batterylog::save();
 #ifdef SIMULATOR
   (void)asPowerWake;
+  setenv("CROSSPOINT_SIM_CALLED", byCall ? "1" : "0", 1);
   SimulatorLifecycle::rebootAsPowerWake();
 #else
-  napWakeMagic = asPowerWake ? NAP_WAKE_MAGIC : 0;
+  napWakeMagic = byCall ? NAP_CALL_MAGIC : asPowerWake ? NAP_WAKE_MAGIC : 0;
   WiFi.disconnect(true);
   ESP.restart();
   while (true) delay(1000);
@@ -1662,9 +1687,11 @@ void guardUpdate() {
 }
 
 // At home the reader also listens for a call of the PC (doorbell.py) in between.
-constexpr uint32_t LISTEN_EVERY_S = 30, LISTEN_MS = 350;
-RTC_DATA_ATTR uint32_t signalDueIn;
-static bool atHome() { return napMissMagic == NAP_MISS_MAGIC && napMisses == 0; }
+// Just put down it listens more often: that is when somebody most likely wants it back.
+constexpr uint32_t LISTEN_EVERY_S = 30, LISTEN_SOON_S = 10, SOON_S = 30 * 60, LISTEN_MS = 350;
+RTC_DATA_ATTR uint32_t signalDueIn, asleepFor;
+// One Wi-Fi that did not answer is not yet "away": the reader would be deaf for half an hour.
+static bool atHome() { return napMissMagic == NAP_MISS_MAGIC && napMisses < 4; }
 
 // A computer on the cable counts a frame every millisecond.
 static bool computerOnCable() {
@@ -1682,10 +1709,11 @@ static bool heldStart = false;
 static void armSleepTimer() {
   uint32_t seconds = napDueIn;
   if (findbeacon::ready()) seconds = std::min(seconds, signalDueIn);
-  if (atHome()) seconds = std::min(seconds, LISTEN_EVERY_S);
+  if (atHome()) seconds = std::min(seconds, asleepFor < SOON_S ? LISTEN_SOON_S : LISTEN_EVERY_S);
   seconds = std::max<uint32_t>(seconds, 1);
   napDueIn -= std::min(seconds, napDueIn);
   signalDueIn -= std::min(seconds, signalDueIn);
+  asleepFor += seconds;
   batterylog::asleep();
   esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(seconds) * 1000000);
   armChargeWake();
@@ -1706,7 +1734,13 @@ bool isNapWake() {
 }
 
 bool wokenFromNap() {
-  static const bool woken = napWakeMagic == NAP_WAKE_MAGIC;
+#ifdef SIMULATOR
+  const char* simCalled = getenv("CROSSPOINT_SIM_CALLED");
+  if (simCalled && simCalled[0] == '1') called = true;
+  setenv("CROSSPOINT_SIM_CALLED", "0", 1);
+#endif
+  if (napWakeMagic == NAP_CALL_MAGIC) called = true;
+  static const bool woken = napWakeMagic == NAP_WAKE_MAGIC || napWakeMagic == NAP_CALL_MAGIC;
   napWakeMagic = 0;
   return woken;
 }
@@ -1734,26 +1768,36 @@ void armNapTimer() {
   const uint32_t minutes = gpio.isUsbConnected() ? CABLE_MINUTES : napMisses >= 4 ? AWAY_MINUTES : NAP_MINUTES;
   napDueIn = minutes * 60;
   signalDueIn = findbeacon::EVERY_S;
+  if (!napping) asleepFor = 0;
   armSleepTimer();
 }
 
-// What the PC sends to call this reader: made with the key of the link, another one every five minutes.
+static void callSum(const char* label, const uint32_t number, uint8_t (&sum)[32]) {
+  Seal master(MACLINK_KEY, sizeof(MACLINK_KEY));
+  master.start();
+  master.add(label, strlen(label));
+  master.add(&number, sizeof(number));
+  master.finish(sum);
+}
+
+// What the PC or the iPhone sends to call this reader: made with the key of the link, another one every five minutes.
 static void expectDoorbell() {
   time_t now;  // from the clock chip: the inner clock drifts by minutes in a night of sleep
   halClock.begin();
   if (!halClock.utcNow(now)) now = time(nullptr);
-  uint8_t calls[findbeacon::CALLS][8];
+  uint8_t calls[findbeacon::CALLS][8], link[findbeacon::CALLS][16], wake[findbeacon::CALLS][16];
   for (int i = 0; i < findbeacon::CALLS; ++i) {
     const uint32_t number = static_cast<uint32_t>(now / 300) + i - 1;  // the two clocks may differ a little
     uint8_t sum[32];
-    Seal master(MACLINK_KEY, sizeof(MACLINK_KEY));
-    master.start();
-    master.add("X4 doorbell", 11);
-    master.add(&number, sizeof(number));
-    master.finish(sum);
+    callSum("X4 doorbell", number, sum);
     memcpy(calls[i], sum, sizeof(calls[i]));
+    callSum("X4 phone link", number, sum);
+    memcpy(link[i], sum, sizeof(link[i]));
+    callSum("X4 phone wake", number, sum);
+    memcpy(wake[i], sum, sizeof(wake[i]));
   }
   findbeacon::expectCall(calls);
+  findbeacon::expectPhone(link, wake);
 }
 
 static void setSleepScreenLight(bool last = false);
@@ -1767,7 +1811,7 @@ void beaconWake() {
   const bool signal = findbeacon::ready() && signalDueIn == 0;
   if (!signal && !atHome()) return;
   if (signal) signalDueIn = findbeacon::EVERY_S;
-  if (atHome()) expectDoorbell();
+  expectDoorbell();  // away it hears a call only while it sends its signal: that costs nothing more
   updateIsGood();
   const auto pressed = [] {
     gpio.update();
@@ -1780,6 +1824,7 @@ void beaconWake() {
   batterylog::background(signal ? batterylog::User::Signal : batterylog::User::PcLink, gpio.isUsbConnected(), millis() - from, 0);
   if (findbeacon::rung()) napDueIn = 0;
   if (pressed()) restartNow(true);
+  if (findbeacon::wanted()) restartNow(true, true);
   if (napDueIn == 0 || computerOnCable() || gpio.isUsbConnected()) return;  // now the nap itself
   setSleepScreenLight(true);
   armSleepTimer();
@@ -1871,7 +1916,8 @@ static void stayOnCable() {
   size_t next = 0;
   while (gpio.isUsbConnected() || millis() - seenAt < 10000) {
     if (computerOnCable() || gpio.isUsbConnected()) seenAt = millis();
-    if (pressed() || wantFullStart) restartNow(true);
+    if (pressed()) restartNow(true);
+    if (wantFullStart) restartNow(true, true);
     if (wantRestart) restartNow(false);
     wantSleep = false;  // it is as asleep as it gets here
     if (WiFi.status() == WL_CONNECTED) {
@@ -1945,7 +1991,7 @@ void nap() {
       checkButton();
       pumpNetwork();
       if (clientFd < 0 && millis() - lastCallAt > 700) callOut();
-      if (wantFullStart) restartNow(true);
+      if (wantFullStart) restartNow(true, true);
       if (wantRestart) restartNow(false);
       if (wantSleep) break;
       resetTaskWatchdogIfSubscribed();
@@ -2013,6 +2059,8 @@ bool busy() {
   return job || (lastWorkAt != 0 && millis() - lastWorkAt < LINGER_MS) ||
          (awakeUntil != 0 && !reached(awakeUntil));
 }
+
+bool wifiFirst() { return called; }
 
 void personHere() { lastPersonAt = millis(); }
 

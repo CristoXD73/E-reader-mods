@@ -418,6 +418,10 @@ def update(reader, path):
     if data[:1] != b"\xe9" or b"CROSSPOINT-BOARD-V1:x4pro;" not in data or b"X4LINK1" not in data:
         raise X4Error("That is not our program for the X4 Pro; the reader would lose its link to this Mac.")
     before = reader.ask("status")
+    if before["state"] == "nap":  # asleep it installs without a picture, and nobody sees that it is being updated
+        print("Waking it first, for its update screen...", flush=True)
+        reader.wake(10)
+        before = reader.ask("status")
     print("Sending the new version...", flush=True)
     kept = os.path.join(os.path.dirname(os.path.abspath(path)), "installed")
     reader.put_update(data, [kept, os.path.dirname(kept)])

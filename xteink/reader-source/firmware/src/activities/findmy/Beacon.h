@@ -23,5 +23,9 @@ bool listen(uint32_t ms, bool (*stop)());
 inline constexpr int CALLS = 3;
 void expectCall(const uint8_t (&calls)[CALLS][8]);
 bool rung();
+// An iPhone can only send the name of a service: 16 bytes made with the same key. One kind asks for the Wi-Fi like the
+// PC does, the other for the whole reader.
+void expectPhone(const uint8_t (&link)[CALLS][16], const uint8_t (&wake)[CALLS][16]);
+bool wanted();
 
 }  // namespace findbeacon

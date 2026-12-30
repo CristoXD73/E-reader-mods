@@ -19,12 +19,30 @@ RTC_DATA_ATTR uint32_t count = 0;
 std::atomic<int> answer{-1};  // status of the last command, -1 while it is on its way
 
 uint8_t expected[CALLS][8];
+uint8_t phoneLink[CALLS][16], phoneWake[CALLS][16];
+bool phoneExpected = false;
 bool expecting = false;
-std::atomic<bool> called{false};
+std::atomic<bool> called{false}, wake{false};
+
+// The radio sends such a name back to front.
+bool sameName(const uint8_t* heard, const uint8_t* name) {
+  for (int i = 0; i < 16; ++i)
+    if (heard[i] != name[15 - i]) return false;
+  return true;
+}
 
 // One advertisement: a row of length, kind, contents. The call is kind 0xFF, maker 0xFFFF, "X4" and its 8 bytes.
 void heard(const uint8_t* ad, const size_t len) {
   for (size_t at = 0; at + 1 < len && ad[at] != 0; at += ad[at] + 1) {
+    const uint8_t kind = ad[at + 1];
+    if (phoneExpected && (kind == 0x06 || kind == 0x07) && at + 1 + ad[at] <= len) {
+      for (size_t name = at + 2; name + 16 <= at + 1 + ad[at]; name += 16)
+        for (int i = 0; i < CALLS; ++i) {
+          if (sameName(ad + name, phoneWake[i])) wake = called = true;
+          if (sameName(ad + name, phoneLink[i])) called = true;
+        }
+      continue;
+    }
     if (ad[at] != 13 || at + 14 > len || memcmp(ad + at + 1, "\xFF\xFF\xFFX4", 5) != 0) continue;
     for (const auto& call : expected)
       if (memcmp(ad + at + 6, call, sizeof(call)) == 0) called = true;
@@ -123,5 +141,12 @@ void expectCall(const uint8_t (&calls)[CALLS][8]) {
   expecting = true;
 }
 bool rung() { return called; }
+
+void expectPhone(const uint8_t (&link)[CALLS][16], const uint8_t (&wakeUp)[CALLS][16]) {
+  memcpy(phoneLink, link, sizeof(phoneLink));
+  memcpy(phoneWake, wakeUp, sizeof(phoneWake));
+  phoneExpected = true;
+}
+bool wanted() { return wake; }
 
 }  // namespace findbeacon

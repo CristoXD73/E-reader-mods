@@ -51,6 +51,9 @@ void tick(GfxRenderer& renderer, MappedInputManager& input);
 // True while the Mac is doing something, or shortly after: no auto-sleep, no slow clock.
 bool busy();
 
+// Woken by a call and the caller is still here: the Bluetooth page turner leaves the radio to the Wi-Fi.
+bool wifiFirst();
+
 // Somebody touched the screen or pressed a key (not the Mac).
 void personHere();
 
