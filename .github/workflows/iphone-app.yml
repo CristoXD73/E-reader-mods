@@ -50,6 +50,7 @@ jobs:
       - name: Open it on a virtual iPhone
         run: |
           id="$(xcrun simctl list devices available -j | python3 -c 'import json, sys; d = json.load(sys.stdin)["devices"]; p = [x for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")]; print(p[-1]["udid"])')"
+          echo "PHONE=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id" || true
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" ios/DerivedData/Build/Products/Debug-iphonesimulator/Xteink.app
@@ -89,6 +90,16 @@ jobs:
           xcrun simctl spawn "$id" launchctl list | grep -q $app || { echo "::error::The app closed by itself after it was opened."; exit 1; }
           grep "^BAD" "$shots/check.txt" | while read -r line; do echo "::error::$line"; done
           grep -q "^ALL GOOD" "$shots/check.txt"
+      - name: A finger swipes through it
+        run: |
+          set -o pipefail
+          if ! xcodebuild -project ios/Xteink.xcodeproj -scheme XteinkSwipes -destination "id=$PHONE" \
+            -derivedDataPath ios/DerivedData CODE_SIGNING_ALLOWED=NO test > swipes.txt 2>&1; then
+            grep -E "error:" swipes.txt | sort -u | head -9 | while read -r line; do echo "::error::${line#$PWD/}"; done
+            tail -40 swipes.txt
+            exit 1
+          fi
+          echo "::notice title=Swipes::$(grep -E "Test Case.*passed" swipes.txt | awk '{printf "%s%%0A", $0}')"
       - name: Two sheets with every screen
         if: always()
         run: |
@@ -97,7 +108,7 @@ jobs:
           "$RUNNER_TEMP/v/bin/python" - <<'END'
           import pathlib
           from PIL import Image
-          names = "send books wallpapers manga fonts make tool studio me files link find tour0 tour1 tour2 tour3 tour4 tour5 film1 film2 film3 film4 film5 film6 control asleep reel1 reel2 reelend grid".split()
+          names = "send books wallpapers manga fonts make tool studio me files link find tour0 tour1 tour2 tour3 tour4 tour5 film1 film2 film3 film4 words picture control asleep reel1 reel2 reelend grid".split()
           for n in range(5):
               sheet = Image.new("RGB", (6 * 420, 900), "white")
               for i, name in enumerate(names[n * 6:n * 6 + 6]):

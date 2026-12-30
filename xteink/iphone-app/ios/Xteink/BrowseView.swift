@@ -372,7 +372,7 @@ struct MuseumView: View {
                         PictureStore.shared.ahead(added.prefix(12).map(\.picture), side: Self.side)
                         works += added
                         #if DEBUG
-                        if UserDefaults.standard.bool(forKey: "picture"), shown == nil { shown = works.first?.id }
+                        if UserDefaults.standard.bool(forKey: "picture"), shown == nil { shown = works.dropFirst(4).first?.id }
                         #endif
                     case .failure(let error): why = error.localizedDescription
                     }
@@ -392,22 +392,27 @@ private struct WorkFeed: View {
     var more: () -> Void
 
     @State private var here: String?
+    /// Begins with the touched picture; those before it are in the grid.
+    @State private var start: String?
+
+    private var list: ArraySlice<Museum.Work> { works.drop { $0.id != start } }
 
     init(works: [Museum.Work], at: Binding<String?>, more: @escaping () -> Void) {
         self.works = works; _at = at; self.more = more
         _here = State(initialValue: at.wrappedValue)
+        _start = State(initialValue: at.wrappedValue)
     }
 
     var body: some View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
-                ForEach(Array(works.enumerated()), id: \.element.id) { n, work in
+                ForEach(Array(list.enumerated()), id: \.element.id) { n, work in
                     WorkPage(work: work)
                         .containerRelativeFrame([.horizontal, .vertical])
                         .id(work.id)
                         .onAppear {
-                            if n >= works.count - 6 { more() }
-                            PictureStore.shared.ahead(works.dropFirst(n + 1).prefix(3).map(\.picture), side: MuseumView.side)
+                            if n >= list.count - 6 { more() }
+                            PictureStore.shared.ahead(list.dropFirst(n + 1).prefix(3).map(\.picture), side: MuseumView.side)
                         }
                 }
             }

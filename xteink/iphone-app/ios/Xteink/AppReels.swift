@@ -49,7 +49,7 @@ struct ReaderShow: Identifiable {
 struct AppReels: View {
     var toGrid: () -> Void
 
-    @State private var at: String? = first
+    @State private var at: String? = ReaderShow.all.first?.id
     @Environment(\.accessibilityReduceMotion) private var still
     private static let end = "end"
 
@@ -80,6 +80,7 @@ struct AppReels: View {
         .scrollIndicators(.hidden)
         .ignoresSafeArea()
         .background(Look.ink.ignoresSafeArea())
+        .onAppear { if let first = Self.first, first != at { DispatchQueue.main.async { at = first } } }
         #if os(iOS)
         .sensoryFeedback(.selection, trigger: at)
         .statusBarHidden()

@@ -85,7 +85,25 @@ targets:
         ENABLE_PREVIEWS: NO
         COMBINE_HIDPI_IMAGES: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  XteinkSwipes:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [XteinkSwipes]
+    dependencies:
+      - target: Xteink
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.xteink.companion.swipes
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Xteink
 schemes:
+  XteinkSwipes:
+    build:
+      targets:
+        XteinkSwipes: all
+    test:
+      config: Debug
+      targets: [XteinkSwipes]
   Xteink:
     build:
       targets:
