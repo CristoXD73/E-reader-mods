@@ -5,6 +5,7 @@
 #include <Memory.h>
 
 #include "BookSiteActivity.h"
+#include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 
@@ -32,6 +33,9 @@ void BookSitesActivity::fillRow(const int row, fui::ListItem& item) {
     label = websites[row].name;
     subtitle = web::hostOf(websites[row].url);
     if (subtitle == label) subtitle.clear();
+  } else if (row == static_cast<int>(websites.size())) {
+    label = "Library card";
+    subtitle = "Books you borrow in Libby";
   } else {
     label = "Add a website";
     subtitle = "Or add it in Send to Xteink on your PC";
@@ -98,13 +102,14 @@ void BookSitesActivity::type() {
 void BookSitesActivity::activateIndex(const int index) {
   if (popup.isActive() || index < 0 || index >= listCount()) return;
   app.clearTapFlash();
-  if (index == static_cast<int>(websites.size())) return type();
+  if (index == static_cast<int>(websites.size())) return activityManager.goToLibraryCard();
+  if (index > static_cast<int>(websites.size())) return type();
   open(Site(websites[index]));
 }
 
 void BookSitesActivity::onRowLongPress(const int index) {
   if (popup.isActive() || index < 0 || index >= listCount()) return;
-  if (index == static_cast<int>(websites.size())) return activateIndex(index);
+  if (index >= static_cast<int>(websites.size())) return activateIndex(index);
   app.clearTapFlash();
   const Site site = websites[index];
   static const char* const options[] = {"Open", "Take this website away"};

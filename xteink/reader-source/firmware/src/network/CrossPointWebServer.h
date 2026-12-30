@@ -66,6 +66,10 @@ class CrossPointWebServer {
 
   // Check if server is running
   bool isRunning() const { return running; }
+  // How the library book that the Libby add-on gets is doing, for the Library card screen.
+  enum class LibraryBook : uint8_t { None, Coming, There, Failed };
+  LibraryBook libraryBook() const { return libraryState; }
+  const std::string& libraryTitle() const { return libraryName; }
 
   WsUploadStatus getWsUploadStatus() const;
 
@@ -204,6 +208,8 @@ class CrossPointWebServer {
   static constexpr size_t MAX_PLUGIN_JOBS = 6;
   static constexpr uint32_t PLUGIN_JOB_LEASE_MS = 10UL * 60 * 1000;
   // Allocated by the first job submit: most sessions never use plugin jobs.
+  LibraryBook libraryState = LibraryBook::None;
+  std::string libraryName;
   std::unique_ptr<PluginJob[]> pluginJobs;
   std::span<PluginJob> pluginJobSlots() { return {pluginJobs.get(), pluginJobs ? MAX_PLUGIN_JOBS : 0}; }
   uint32_t nextPluginJobId = 1;

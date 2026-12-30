@@ -37,6 +37,10 @@ class CrossPointWebServerActivity final : public Activity {
   // Set when re-entered after the heap-defrag reboot: skip mode selection, go
   // straight to Join Network, and don't reboot again.
   bool startInJoinNetwork = false;
+  // Opened as Library card: other words, and the book that comes.
+  bool library = false;
+  CrossPointWebServer::LibraryBook bookShown = CrossPointWebServer::LibraryBook::None;
+  std::string bookTitle;
 
   // Web server - owned by this activity
   std::unique_ptr<CrossPointWebServer> webServer;
@@ -60,6 +64,7 @@ class CrossPointWebServerActivity final : public Activity {
   int lastWifiBars = 0;
 
   void renderServerRunning() const;
+  void renderLibrary(int y) const;
   void renderWifiIndicator(int subHeaderTop) const;
 
   void onNetworkModeSelected(NetworkMode mode);
@@ -69,8 +74,8 @@ class CrossPointWebServerActivity final : public Activity {
 
  public:
   explicit CrossPointWebServerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                       bool startInJoinNetwork = false)
-      : Activity("CrossPointWebServer", renderer, mappedInput), startInJoinNetwork(startInJoinNetwork) {}
+                                       bool startInJoinNetwork = false, bool library = false)
+      : Activity("CrossPointWebServer", renderer, mappedInput), startInJoinNetwork(startInJoinNetwork), library(library) {}
   void onEnter() override;
   void onExit() override;
   void loop() override;

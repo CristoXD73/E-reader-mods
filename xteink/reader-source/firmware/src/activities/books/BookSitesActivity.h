@@ -16,7 +16,7 @@ class BookSitesActivity final : public UiListActivity {
   void render(RenderLock&&) override;
 
  private:
-  int listCount() const override { return static_cast<int>(websites.size()) + 1; }
+  int listCount() const override { return static_cast<int>(websites.size()) + 2; }  // and: library card, add a website
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
   void onRowLongPress(int index) override;

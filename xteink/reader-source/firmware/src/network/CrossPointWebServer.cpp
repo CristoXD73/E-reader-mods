@@ -2973,6 +2973,7 @@ void CrossPointWebServer::handlePluginJobSubmit() {
   snprintf(job->action, sizeof(job->action), "%s", action.c_str());
   if (!req["args"].isNull()) serializeJson(req["args"], job->args, sizeof(job->args));
   LOG_INF("WEB", "Plugin job %u queued: %s/%s", (unsigned)job->id, job->plugin, job->action);
+  if (plugin == "libby") libraryState = LibraryBook::Coming;
   char msg[48];
   snprintf(msg, sizeof(msg), "{\"id\":%u}", (unsigned)job->id);
   server->send(200, "application/json", msg);
@@ -3033,6 +3034,10 @@ void CrossPointWebServer::handlePluginJobComplete() {
       }
     }
     LOG_INF("WEB", "Plugin job %u %s", (unsigned)id, job.state == JOB_DONE ? "done" : "failed");
+    if (strcmp(job.plugin, "libby") == 0) {
+      libraryName = req["result"]["title"] | "";
+      libraryState = job.state == JOB_DONE ? LibraryBook::There : LibraryBook::Failed;
+    }
     server->send(200, "application/json", "{\"ok\":true}");
     return;
   }

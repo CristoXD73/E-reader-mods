@@ -2,6 +2,10 @@
 
 The newest version is on top.
 
+## 2.1.0-ours6, build 1229.1859
+
+- Book sites has a Library card entry: the reader joins the Wi-Fi and waits for a book borrowed in Libby. The PC app (Book Store, Library card) sends the .acsm file from Libby, and the Libby add-on on the reader gets the book. The screen says when it is there. Borrowing itself stays in Libby.
+
 ## 2.1.0-ours6, build 1229.1845
 
 - Asleep, the light follows the charger at once: the charge signal (GPIO21) wakes the reader, and the light comes on before anything else. When charging stops, because the cable is out or the battery is full, it goes off within a tenth of a second. This replaces the rule below that kept it on when full.

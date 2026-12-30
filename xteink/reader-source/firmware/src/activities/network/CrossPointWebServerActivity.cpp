@@ -237,6 +237,8 @@ void CrossPointWebServerActivity::onWifiSelectionComplete(const bool connected) 
 
     // Start the web server
     startWebServer();
+  } else if (library) {
+    onGoHome();
   } else {
     // User cancelled - go back to mode selection
     state = WebServerActivityState::MODE_SELECTION;
@@ -439,6 +441,14 @@ void CrossPointWebServerActivity::loop() {
         }
       }
       lastHandleClientTime = millis();
+      if (library && webServer->libraryBook() != bookShown) {
+        {
+          RenderLock lock;
+          bookShown = webServer->libraryBook();
+          bookTitle = webServer->libraryTitle();
+        }
+        requestUpdate();
+      }
     }
 
     // Also check outside the request-processing loop.
@@ -459,7 +469,7 @@ void CrossPointWebServerActivity::render(RenderLock&&) {
     const auto pageHeight = renderer.getScreenHeight();
 
     GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight},
-                   isApMode ? tr(STR_HOTSPOT_MODE) : tr(STR_FILE_TRANSFER), nullptr);
+                   library ? "Library card" : isApMode ? tr(STR_HOTSPOT_MODE) : tr(STR_FILE_TRANSFER), nullptr);
 
     if (state == WebServerActivityState::SERVER_RUNNING) {
       GUI.drawSubHeader(renderer, Rect{0, metrics.topPadding + metrics.headerHeight, pageWidth, metrics.tabBarHeight},
@@ -484,7 +494,9 @@ void CrossPointWebServerActivity::renderServerRunning() const {
 
   int startY = metrics.topPadding + metrics.headerHeight + metrics.tabBarHeight + metrics.verticalSpacing * 2;
   int height10 = renderer.getLineHeight(UI_10_FONT_ID);
-  if (isApMode) {
+  if (library) {
+    renderLibrary(startY + metrics.verticalSpacing);
+  } else if (isApMode) {
     // AP mode display
     renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, startY, tr(STR_CONNECT_WIFI_HINT), true,
                       EpdFontFamily::BOLD);
@@ -546,6 +558,37 @@ void CrossPointWebServerActivity::renderServerRunning() const {
 
   const auto labels = mappedInput.mapLabels(tr(STR_EXIT), "", "", "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+}
+
+// Libby itself needs a real browser and lets no other apps in, so borrowing happens there; this only waits for the book.
+void CrossPointWebServerActivity::renderLibrary(int y) const {
+  using Book = CrossPointWebServer::LibraryBook;
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int left = metrics.contentSidePadding, wide = renderer.getScreenWidth() - 2 * left;
+  const auto say = [&](const char* text, const EpdFontFamily::Style style, const int after) {
+    for (const auto& line : renderer.wrappedText(UI_12_FONT_ID, text, wide, 5, style)) {
+      renderer.drawText(UI_12_FONT_ID, left, y, line.c_str(), true, style);
+      y += renderer.getLineHeight(UI_12_FONT_ID);
+    }
+    y += after;
+  };
+  const int gap = metrics.verticalSpacing * 2;
+  switch (bookShown) {
+    case Book::Coming:
+      say("Your book is coming", EpdFontFamily::BOLD, gap);
+      return say("This can take a few minutes. Leave this page open.", EpdFontFamily::REGULAR, 0);
+    case Book::There:
+      say(bookTitle.empty() ? "Your book" : bookTitle.c_str(), EpdFontFamily::BOLD, gap);
+      return say("It is in your library. Go back to read it, or send the next one.", EpdFontFamily::REGULAR, 0);
+    case Book::Failed:
+      say("The book did not come", EpdFontFamily::BOLD, gap);
+      return say("The Library card page on your PC says why. You can try again from there.", EpdFontFamily::REGULAR, 0);
+    default:
+      say("Ready for your library book", EpdFontFamily::BOLD, gap);
+      say("1. Borrow it in Libby on your phone or PC. Then open Manage Loan, Read With, EPUB.", EpdFontFamily::REGULAR, gap);
+      say("2. On your PC open Send to Xteink, Book Store, Library card. Give it the file from Libby.", EpdFontFamily::REGULAR, gap);
+      return say("The book comes by itself. Leave this page open.", EpdFontFamily::REGULAR, 0);
+  }
 }
 
 void CrossPointWebServerActivity::renderWifiIndicator(int subHeaderTop) const {
