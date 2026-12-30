@@ -26,3 +26,5 @@ The key must have the Admin role: with App Manager the export stops at "Cloud si
 ## Apple builds it (Xcode Cloud)
 
 The Apple membership includes 25 hours a month. App Store Connect, Xcode Cloud, Xteink, Start Build, workflow Default, branch main. It archives the app and gives it to the internal testers. It starts by hand only, and it numbers the builds itself (from 20 on), so nothing has to be raised in project.yml. It uses the committed Xteink.xcodeproj: after adding or removing files, make it again with xcodegen on a Mac.
+
+The check on GitHub also swipes: `ios/XteinkSwipes/SwipeTest.swift` moves a finger through the apps and the pictures on a virtual iPhone. It is not part of the app and does not go to TestFlight.
