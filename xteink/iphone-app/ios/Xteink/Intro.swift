@@ -300,10 +300,10 @@ private struct TourView: View {
 
     // MARK: The stage
 
-    private var width: CGFloat { unit * along([0.52, 0.60, 0.40, 0.62, 0.50, 0.40]) }
+    private var width: CGFloat { unit * along([0.52, 0.60, 0.40, 0.62, 0.50, 0.30]) }
     private var screen: CGSize { CGSize(width: width * 0.85, height: width * 0.85 * 5 / 3) }
     private var place: CGSize {
-        CGSize(width: unit * along([0.17, 0, 0, 0, -0.16, 0]), height: unit * along([0.03, 0, -0.10, 0, -0.03, -0.20]))
+        CGSize(width: unit * along([0.17, 0, 0, 0, -0.16, 0]), height: unit * along([0.03, 0, -0.18, 0, -0.03, -0.35]))
     }
 
     private var stage: some View {
@@ -462,7 +462,7 @@ private struct TourView: View {
             .shadow(color: .black.opacity(0.2), radius: 9, y: 6)
             .scaleEffect(0.86 + 0.24 * depth)
             .rotation3DEffect(.degrees(still ? 0 : sin(angle) * -32), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
-            .offset(x: sin(angle) * unit * 0.39 * n, y: unit * (0.05 + depth * 0.24) * n)
+            .offset(x: sin(angle) * unit * 0.39 * n, y: unit * (0.15 + depth * 0.19) * n)
             .opacity(n)
             .zIndex(depth > 0 ? 1 + depth : depth - 1)
             .highPriorityGesture(DragGesture(minimumDistance: 4)
@@ -549,7 +549,7 @@ private struct TourView: View {
             }
         }
         .fixedSize()
-        .offset(y: unit * 0.40)
+        .offset(y: unit * 0.25)
         .opacity(near(5))
         .allowsHitTesting(false)
     }

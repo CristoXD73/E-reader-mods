@@ -47,8 +47,9 @@ def main():
     git("commit", "-m", sys.argv[1]); git("push", "-q", "origin", "HEAD:main"); sha = git("rev-parse", "HEAD"); print("Sent", sha[:7], "- a Mac at GitHub builds it now.", flush=True)
     end = time.time() + 35 * 60
     while time.time() < end:
-        time.sleep(30)  # without signing in GitHub answers 60 times an hour
-        run = newest(sha)
+        time.sleep(75)  # without signing in GitHub answers 60 times an hour
+        try: run = newest(sha)
+        except OSError: continue
         if run and run["status"] == "completed": return tell(run)
     print("It takes long. Look again later with: python iphone.py")
 
