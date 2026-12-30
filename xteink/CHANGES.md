@@ -2,6 +2,12 @@
 
 The newest version is on top.
 
+## PC app, 2026-12-29
+
+- The PC app Send to Xteink is in the repo now, in pc-app/send-to-xteink, with x4wifi.py next to it. The simulator tests are in simulator-tests. Folders in the user's home are written as YOU.
+- New page Library card: takes the .acsm file from Libby and has the reader get the book.
+- My card on that page: number and PIN, typed in by the user, encrypted by Windows, kept in box/card.bin, given out only on this PC. The box folder never goes into the repo.
+
 ## 2.1.0-ours6, build 1229.1949
 
 - Library card opens the public catalogue of a library that lends with Libby, on the reader itself: lists and search as covers, and a page for each book with what it is about and whether it is free. No sign-in. The library's address is in /.crosspoint/library.txt, or is asked for the first time. Only EPUB books are shown, and only the first page of a list, because further pages are closed to programs. Borrowing stays in Libby.

@@ -27,3 +27,8 @@
 !/link/MacLink.*
 !/link/key.py
 !/bin/x4install
+
+pc-app/**/box*/
+pc-app/**/venv/
+pc-app/**/*.acsm
+pc-app/**/card.bin
