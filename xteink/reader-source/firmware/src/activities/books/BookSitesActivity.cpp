@@ -5,9 +5,10 @@
 #include <Memory.h>
 
 #include "BookSiteActivity.h"
-#include "activities/ActivityManager.h"
+#include "activities/manga/MangaSiteActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
+#include "manga/Library.h"
 
 namespace fui = freeink::ui;
 using namespace manga;
@@ -35,7 +36,7 @@ void BookSitesActivity::fillRow(const int row, fui::ListItem& item) {
     if (subtitle == label) subtitle.clear();
   } else if (row == static_cast<int>(websites.size())) {
     label = "Library card";
-    subtitle = "Books you borrow in Libby";
+    subtitle = "Look through your library";
   } else {
     label = "Add a website";
     subtitle = "Or add it in Send to Xteink on your PC";
@@ -86,6 +87,21 @@ void BookSitesActivity::open(const Site& site) {
   });
 }
 
+void BookSitesActivity::openLibrary() {
+  const std::string home = library::home();
+  if (!home.empty()) {
+    auto page = makeUniqueNoThrow<MangaSiteActivity>(renderer, mappedInput, home, "Library card", /*library=*/true);
+    if (page) startActivityForResult(std::move(page), [this](const ActivityResult&) { requestUpdate(); });
+    return;
+  }
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, "Your library: name.overdrive.com", "", 100, InputType::Url);
+  if (!keyboard) return;
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (!result.isCancelled && library::setHome(std::get<KeyboardResult>(result.data).text)) return openLibrary();
+    requestUpdate();
+  });
+}
+
 void BookSitesActivity::type() {
   auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, "Address of the website", "", 200, InputType::Url);
   if (!keyboard) return;
@@ -102,7 +118,7 @@ void BookSitesActivity::type() {
 void BookSitesActivity::activateIndex(const int index) {
   if (popup.isActive() || index < 0 || index >= listCount()) return;
   app.clearTapFlash();
-  if (index == static_cast<int>(websites.size())) return activityManager.goToLibraryCard();
+  if (index == static_cast<int>(websites.size())) return openLibrary();
   if (index > static_cast<int>(websites.size())) return type();
   open(Site(websites[index]));
 }

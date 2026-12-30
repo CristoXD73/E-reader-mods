@@ -73,6 +73,7 @@ std::string mainPicture(std::string_view html, const std::string& at);
 
 std::string join(const std::string& base, std::string_view to);  // a full address, or nothing when it is not one
 std::string hostOf(std::string_view url);                        // without www.
+std::string plainText(const std::string& text);              // &amp; and the like as letters, one space at a time
 std::string escaped(const std::string& words);                   // for the end of an address
 bool speaksOf(const Look& found, const std::string& words);      // whether a list answers the search
 

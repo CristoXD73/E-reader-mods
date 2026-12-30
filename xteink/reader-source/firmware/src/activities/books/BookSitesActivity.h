@@ -27,6 +27,7 @@ class BookSitesActivity final : public UiListActivity {
   void reload();
   void open(const manga::Site& site);
   void type();
+  void openLibrary();
 
   std::vector<manga::Site> websites;
   std::string label, subtitle;

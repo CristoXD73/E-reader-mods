@@ -10,13 +10,14 @@
 
 #include "activities/UiListActivity.h"
 #include "components/OptionPopup.h"
+#include "manga/Library.h"
 #include "manga/MangaCatalogs.h"
 #include "manga/MangaWorker.h"
 
-// A website with manga: its lists as covers, its search, page after page.
+// A website with manga: its lists as covers, its search, page after page. Or the catalogue of a library, with books.
 class MangaSiteActivity final : public UiListActivity {
  public:
-  MangaSiteActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string url, std::string name);
+  MangaSiteActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string url, std::string name, bool library = false);
 
   void onEnter() override;
   void onExit() override;
@@ -34,10 +35,12 @@ class MangaSiteActivity final : public UiListActivity {
     std::string url;
     std::string next;
     manga::web::Big<manga::web::Tile> manga;
+    manga::web::Big<manga::library::Book> books;  // of a library: what is known about each
     int page = 0;
   };
   struct Answer {
     manga::web::Look look;
+    manga::web::Big<manga::library::Book> books;
     std::string why;
   };
 
@@ -64,6 +67,7 @@ class MangaSiteActivity final : public UiListActivity {
   int pages() const { return std::max(1, (listCount() + perPage - 1) / perPage); }
 
   std::string home, name;
+  const bool library;
   Shelf shelf;
   std::vector<Shelf> before;  // where Back leads
   manga::web::Big<manga::web::Way> lists;

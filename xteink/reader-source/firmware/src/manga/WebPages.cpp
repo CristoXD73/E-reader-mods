@@ -562,6 +562,8 @@ std::string hostOf(const Str url) {
   return begins(host, "www.") ? host.substr(4) : host;
 }
 
+std::string plainText(const std::string& text) { return std::string(plain(text)); }
+
 std::string escaped(const std::string& s) {
   std::string out;
   char hex[4];

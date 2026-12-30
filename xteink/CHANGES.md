@@ -2,6 +2,11 @@
 
 The newest version is on top.
 
+## 2.1.0-ours6, build 1229.1949
+
+- Library card opens the public catalogue of a library that lends with Libby, on the reader itself: lists and search as covers, and a page for each book with what it is about and whether it is free. No sign-in. The library's address is in /.crosspoint/library.txt, or is asked for the first time. Only EPUB books are shown, and only the first page of a list, because further pages are closed to programs. Borrowing stays in Libby.
+- The screen that waits for a borrowed book from the PC app is now under Lists, Get a book I borrowed.
+
 ## 2.1.0-ours6, build 1229.1859
 
 - Book sites has a Library card entry: the reader joins the Wi-Fi and waits for a book borrowed in Libby. The PC app (Book Store, Library card) sends the .acsm file from Libby, and the Libby add-on on the reader gets the book. The screen says when it is there. Borrowing itself stays in Libby.

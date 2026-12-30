@@ -10,6 +10,8 @@
 
 #include "CrossPointSettings.h"
 #include "MangaSeriesActivity.h"
+#include "activities/ActivityManager.h"
+#include "activities/books/LibraryBookActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
@@ -26,8 +28,8 @@ uint64_t numberOf(const web::Tile& tile) { return std::strtoull(hashOf(tile.url.
 
 }  // namespace
 
-MangaSiteActivity::MangaSiteActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string url, std::string name)
-    : UiListActivity("MangaSite", renderer, mappedInput, /*wantsTouchLongPress=*/true), home(std::move(url)), name(std::move(name)) {
+MangaSiteActivity::MangaSiteActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string url, std::string name, const bool library)
+    : UiListActivity(library ? "Library" : "MangaSite", renderer, mappedInput, /*wantsTouchLongPress=*/true), home(std::move(url)), name(std::move(name)), library(library) {
   shelf.heading = this->name;
 }
 
@@ -72,7 +74,11 @@ void MangaSiteActivity::open(const std::string& url, const std::string& heading,
     wanted.url = url;
     wanted.heading = heading;
     answer = std::make_shared<Answer>();
-    if (looking.empty())
+    if (library)
+      asking = worker::ask([url, words = looking, answer = answer](worker::Ticket&) {
+        return words.empty() ? library::open(url, answer->look, answer->books, answer->why) : library::search(words, answer->look, answer->books, answer->why);
+      });
+    else if (looking.empty())
       asking = worker::ask([url, answer = answer](worker::Ticket&) { return openPage(url, answer->look, answer->why); });
     else
       asking = worker::ask([ways = searches, words = looking, answer = answer](worker::Ticket&) {
@@ -119,6 +125,7 @@ void MangaSiteActivity::take() {
       if (shelf.manga.size() > from && (shelf.page + 1) * perPage < listCount()) ++shelf.page;
     } else {
       wanted.manga = std::move(look.manga);
+      wanted.books = std::move(answer->books);
       wanted.next = std::move(look.next);
       if (!shelf.manga.empty()) before.push_back(std::move(shelf));
       shelf = std::move(wanted);
@@ -378,7 +385,7 @@ void MangaSiteActivity::barAction(const fui::ActionEvent& event, void* user) {
 }
 
 void MangaSiteActivity::find() {
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, "Search " + name, "", 60, InputType::Text);
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, library ? "Search your library" : "Search " + name, "", 60, InputType::Text);
   if (!keyboard) return;
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
     if (!result.isCancelled) {
@@ -392,7 +399,9 @@ void MangaSiteActivity::find() {
 void MangaSiteActivity::chooseList() {
   std::vector<const char*> names;
   for (const auto& l : lists) names.push_back(l.name.c_str());
+  if (library) names.push_back("Get a book I borrowed");
   popup.show(name.c_str(), names.data(), static_cast<int>(names.size()), 0, [this](const int chosen) {
+    if (chosen >= static_cast<int>(lists.size())) return activityManager.goToLibraryCard();
     const web::Way way = lists[chosen];
     open(way.url.str(), way.name.str(), false);
   });
@@ -420,6 +429,13 @@ void MangaSiteActivity::activateIndex(const int index) {
   if (popup.isActive() || asking || index < 0 || index >= listCount()) return;
   app.clearTapFlash();
   const web::Tile& tile = shelf.manga[index];
+  if (library) {
+    if (index >= static_cast<int>(shelf.books.size())) return;
+    if (coverTicket) coverTicket->stop = true;
+    auto page = makeUniqueNoThrow<LibraryBookActivity>(renderer, mappedInput, shelf.books[index], coverFile(tile));
+    if (page) startActivityForResult(std::move(page), [this](const ActivityResult&) { requestUpdate(); });
+    return;
+  }
   const Series series = seriesOf(tile);
   // The cover is here already: the library can have it.
   if (Picture cover; !Storage.exists(MangaStore::coverPath(series).c_str()) && worker::readCoverFile(coverFile(tile), cover)) {
@@ -431,6 +447,7 @@ void MangaSiteActivity::activateIndex(const int index) {
 
 void MangaSiteActivity::onRowLongPress(const int index) {
   if (popup.isActive() || asking || index < 0 || index >= listCount()) return;
+  if (library) return activateIndex(index);
   app.clearTapFlash();
   const Series series = seriesOf(shelf.manga[index]);
   const Series* known = MANGA.find(series.key());
