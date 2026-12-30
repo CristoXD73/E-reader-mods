@@ -200,15 +200,25 @@ final class X4Link {
         var height: Int
         var turn: Int
         var raw: Data
+        /// 2: the panel's real greys, the low bits first and then the high ones. 1: black and white.
+        var planes = 1
+        /// How light the four greys of this panel are, 0 to 255.
+        var levels = [0, 43, 125, 255]
+        /// The reader's name for exactly this picture. 0 from readers with older software.
+        var mark: UInt32 = 0
+        /// The phone has this one already; nothing was sent.
+        var same = false
         func png() throws -> Data { try X4Link.png(self) }
     }
 
-    func screen() throws -> Shot {
+    func screen(seen: UInt32 = 0) throws -> Shot {
         var raw = Data()
-        let head = try ask("screen")
+        let head = try ask("screen", extra: ["greys": true, "seen": Int(seen)])
         _ = try answer(onData: { raw.append($0) })
         return Shot(name: head["screen"] as? String ?? "", width: head["width"] as? Int ?? 0,
-                    height: head["height"] as? Int ?? 0, turn: head["orientation"] as? Int ?? 0, raw: raw)
+                    height: head["height"] as? Int ?? 0, turn: head["orientation"] as? Int ?? 0, raw: raw,
+                    planes: head["planes"] as? Int ?? 1, levels: head["levels"] as? [Int] ?? [0, 43, 125, 255],
+                    mark: (head["mark"] as? NSNumber)?.uint32Value ?? 0, same: head["same"] as? Bool ?? false)
     }
 
     /// How long to wait for an answer, in seconds.
@@ -419,15 +429,24 @@ final class X4Link {
     }
 
     private static func png(_ shot: Shot) throws -> Data {
-        let width = shot.width, height = shot.height, stride = width / 8
-        guard width > 0, height > 0, shot.raw.count >= stride * height else { throw X4Error.message("The screen picture was empty.") }
+        let made = try points(shot)
+        return EinkImage.sharp(width: made.width, height: made.height, pixels: made.pixels)
+    }
+
+    /// The panel's bits as the picture a person sees, in the tones of ink on this paper.
+    static func points(_ shot: Shot) throws -> (width: Int, height: Int, pixels: [UInt8]) {
+        let width = shot.width, height = shot.height, stride = width / 8, size = stride * height
+        guard width > 0, height > 0, shot.raw.count >= size * max(1, shot.planes) else { throw X4Error.message("The screen picture was empty.") }
         let upright = shot.turn == 0 || shot.turn == 2
         let outWidth = upright ? height : width, outHeight = upright ? width : height
+        let tones = EinkImage.tones(shot.levels), high = shot.planes > 1 ? size : 0
         var out = [UInt8](repeating: 0, count: width * height)
         shot.raw.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             out.withUnsafeMutableBufferPointer { to in
                 for y in 0..<height {
-                    for x in 0..<width where (raw[y * stride + (x >> 3)] >> (7 - UInt8(x & 7))) & 1 == 1 {
+                    for x in 0..<width {
+                        let byte = y * stride + (x >> 3), shift = 7 - UInt8(x & 7)
+                        let grey = Int((raw[byte] >> shift) & 1) | Int((raw[high + byte] >> shift) & 1) << 1
                         let at: Int
                         switch shot.turn {
                         case 0: at = x * outWidth + (height - 1 - y)
@@ -435,12 +454,12 @@ final class X4Link {
                         case 1: at = (height - 1 - y) * outWidth + (width - 1 - x)
                         default: at = y * outWidth + x
                         }
-                        to[at] = 255
+                        to[at] = tones[grey]
                     }
                 }
             }
         }
-        return EinkImage.grayPNG(width: outWidth, height: outHeight, pixels: out)
+        return (outWidth, outHeight, out)
     }
 }
 

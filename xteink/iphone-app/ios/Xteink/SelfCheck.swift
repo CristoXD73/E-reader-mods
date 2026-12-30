@@ -58,7 +58,36 @@ enum SelfCheck {
         }
     }
 
+    /// A made-up shelf the way the reader sends it. Not in the app that goes out.
+    static func shelf() -> X4Link.Shot? {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("ReaderApps/shelf.bin"), let raw = try? Data(contentsOf: url), raw.count == 96000 else { return nil }
+        return X4Link.Shot(name: "Home", width: 800, height: 480, turn: 0, raw: raw, planes: 2)
+    }
+
     private static func calling() {
+        attempt("the reader's four greys arrive as four tones, in every way it can be turned") {
+            // 8 x 2 points: black, dark, light, white, twice; the second row is all black.
+            let low: [UInt8] = [0b01010101, 0], high: [UInt8] = [0b00110011, 0], want = EinkImage.tones([0, 43, 125, 255])
+            var good = Set(want).count == 4 && want == want.sorted()
+            for turn in 0..<4 {
+                let made = try X4Link.points(X4Link.Shot(name: "", width: 8, height: 2, turn: turn, raw: Data(low + high), planes: 2))
+                let first: [UInt8]
+                switch turn {
+                case 0: first = (0..<8).map { made.pixels[$0 * 2 + 1] }
+                case 2: first = (0..<8).map { made.pixels[(7 - $0) * 2] }
+                case 1: first = (0..<8).map { made.pixels[8 + 7 - $0] }
+                default: first = (0..<8).map { made.pixels[$0] }
+                }
+                good = good && first == want + want
+            }
+            let old = try X4Link.points(X4Link.Shot(name: "", width: 8, height: 2, turn: 3, raw: Data(low)))
+            return (good && old.pixels[0] == want[0] && old.pixels[1] == want[3], "\(want)")
+        }
+        attempt("a shelf becomes a sharp picture, quickly") {
+            guard let shot = shelf() else { return (false, "no picture") }
+            let from = Date(), png = try shot.png(), took = Date().timeIntervalSince(from)
+            return (png.count > 20000 && took < 2, "\(png.count / 1024) KB in \(Int(took * 1000)) ms")
+        }
         say("every app has a clip", ReaderShow.all.count == 10 && ReaderShow.all.allSatisfy { $0.frames.count >= 2 }, "\(ReaderShow.all.count) apps, \(ReaderShow.all.reduce(0) { $0 + $1.frames.count }) pictures")
         // The same numbers as scratch test of the reader's code: key 0...31, five-minute number 5995000.
         let key = Data((0..<32).map { UInt8($0) }), at = Date(timeIntervalSince1970: 5995000 * 300 + 7)

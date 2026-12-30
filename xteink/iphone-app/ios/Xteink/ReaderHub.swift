@@ -128,6 +128,7 @@ final class ReaderWatch: ObservableObject {
     private var round = 0
     private var waiting = 0
     private var raw = Data()
+    private var mark: UInt32 = 0  // the reader's name for the picture in raw
     private var touchedAt = Date.distantPast
     private var statusAt = Date.distantPast
     private var failures = 0
@@ -147,7 +148,8 @@ final class ReaderWatch: ObservableObject {
         if let picture { shade = EinkImage.topShade(picture) }
         #if DEBUG
         if Self.posing {
-            picture = Bundle.main.resourceURL.flatMap { try? Data(contentsOf: $0.appendingPathComponent("ReaderApps/clips/library-2.png")) }
+            picture = SelfCheck.shelf().flatMap { try? $0.png() }
+            if let picture { shade = EinkImage.topShade(picture) }
             now = .awake; phase = .awake; battery = 100
         }
         #endif
@@ -298,10 +300,11 @@ final class ReaderWatch: ObservableObject {
 
     @discardableResult
     private func fetchScreen(_ link: X4Link) throws -> Bool {
-        let shot = try link.screen()
+        let shot = try link.screen(seen: raw.isEmpty ? 0 : mark)
         heardAt = Date()
-        guard shot.raw != raw else { return false }
+        guard !shot.same, shot.raw != raw else { return false }
         raw = shot.raw
+        mark = shot.mark
         show(try shot.png(), keep: true)
         return true
     }

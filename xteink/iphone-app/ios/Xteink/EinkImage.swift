@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 import ImageIO
 #if canImport(UIKit)
@@ -40,6 +41,53 @@ enum EinkImage {
         guard let ctx = CGContext(data: &copy, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
               let image = ctx.makeImage() else { return Data() }
         return png(from: image)
+    }
+
+    /// Ink and paper instead of the phone's full black and white, with this panel's own greys in between.
+    static func tones(_ levels: [Int]) -> [UInt8] {
+        let ink = 22.0, paper = 236.0
+        return (0..<4).map { n in
+            let light = Double(min(255, max(0, levels.count == 4 ? levels[n] : n * 85))) / 255
+            // The panel's shades are measured as light; the eye, and the phone, count the dark ones finer.
+            return UInt8(ink + (paper - ink) * pow(light, 0.75))
+        }
+    }
+
+    /// Three times as large, for the phone's finer screen: letters and lines keep clean edges, and the greys of a cover stay soft.
+    static func sharp(width: Int, height: Int, pixels: [UInt8]) -> Data {
+        let wide = width * 3, high = height * 3, count = wide * high
+        guard width > 0, height > 0, pixels.count == width * height else { return Data() }
+        var small = pixels
+        var large = [UInt8](repeating: 0, count: count), soft = large, low = large, top = large
+        var ok = true
+        func buffer(_ p: UnsafeMutablePointer<UInt8>, _ w: Int, _ h: Int) -> vImage_Buffer {
+            vImage_Buffer(data: p, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w)
+        }
+        small.withUnsafeMutableBufferPointer { a in
+            large.withUnsafeMutableBufferPointer { b in
+                soft.withUnsafeMutableBufferPointer { c in
+                    low.withUnsafeMutableBufferPointer { d in
+                        top.withUnsafeMutableBufferPointer { e in
+                            var from = buffer(a.baseAddress!, width, height), to = buffer(b.baseAddress!, wide, high)
+                            var blurred = buffer(c.baseAddress!, wide, high), least = buffer(d.baseAddress!, wide, high), most = buffer(e.baseAddress!, wide, high)
+                            let edge = vImage_Flags(kvImageEdgeExtend), none = vImage_Flags(kvImageNoFlags)
+                            ok = vImageScale_Planar8(&from, &to, nil, vImage_Flags(kvImageHighQualityResampling)) == kvImageNoError
+                                && vImageTentConvolve_Planar8(&to, &blurred, nil, 0, 0, 7, 7, 0, edge) == kvImageNoError
+                                && vImageMin_Planar8(&to, &least, nil, 0, 0, 5, 5, none) == kvImageNoError
+                                && vImageMax_Planar8(&to, &most, nil, 0, 0, 5, 5, none) == kvImageNoError
+                            guard ok else { return }
+                            for i in 0..<count {
+                                let lo = Int(d[i]), hi = Int(e[i]), range = hi - lo
+                                guard range > 90 else { continue }  // soft tones stay as they are
+                                let s = Int(c[i]), steep = min(hi, max(lo, s + (2 * s - lo - hi) * 3 / 5)), part = min(90, range - 90)
+                                b[i] = UInt8((Int(b[i]) * (90 - part) + steep * part) / 90)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return ok ? grayPNG(width: wide, height: high, pixels: large) : grayPNG(width: width, height: height, pixels: pixels)
     }
 
     static func jpegCover(title: String) -> Data {
