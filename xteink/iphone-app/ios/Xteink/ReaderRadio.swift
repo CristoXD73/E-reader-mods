@@ -68,8 +68,9 @@ final class ReaderRadio: NSObject, CBCentralManagerDelegate, CLLocationManagerDe
         }
     }
 
+    /// Also called when the app starts, and then nobody has asked for a place yet.
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        requestPlaceIfNeeded()
+        if manager.authorizationStatus != .notDetermined { requestPlaceIfNeeded() }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {

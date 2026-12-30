@@ -69,6 +69,7 @@ jobs:
           shot make -tab make
           shot tool -tab make -tool quote
           shot studio -tab make -tool studio
+          xcrun simctl privacy "$id" grant location "$app"
           shot me -tab me
           shot files -tab me -under files
           shot link -tab me -under link
