@@ -12,7 +12,7 @@ enum Net {
         var text: String { BookMaker.text(data) }
     }
 
-    static func get(_ address: String, referer: String = "", most: Int = 8 << 20, wait: TimeInterval = 25, home: Bool = false) throws -> Page {
+    static func get(_ address: String, referer: String = "", most: Int = 8 << 20, wait: TimeInterval = 25, home: Bool = false, anew: Bool = false) throws -> Page {
         guard let url = URL(string: address) ?? address.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:)),
               ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { throw FitError("That is not a web address.") }
         guard home || isPublic(url) else { throw FitError("That address is not on the internet.") }
@@ -21,7 +21,10 @@ enum Net {
         request.setValue("en,*;q=0.5", forHTTPHeaderField: "Accept-Language")
         if !referer.isEmpty { request.setValue(referer, forHTTPHeaderField: "Referer") }
         let box = Box(), done = DispatchSemaphore(value: 0)
-        let task = session.dataTask(with: request) { data, response, error in
+        // A new connection, when the one that is open may be the trouble.
+        let line = anew ? connect() : session
+        defer { if anew { line.finishTasksAndInvalidate() } }
+        let task = line.dataTask(with: request) { data, response, error in
             box.data = data; box.response = response; box.error = error
             done.signal()
         }
@@ -70,11 +73,13 @@ enum Net {
         }
     }
 
-    private static let session: URLSession = {
+    private static let session = connect()
+
+    private static func connect() -> URLSession {
         let setup = URLSessionConfiguration.default
         setup.waitsForConnectivity = false
         return URLSession(configuration: setup, delegate: Doorman(), delegateQueue: nil)
-    }()
+    }
 }
 
 /// Files from the web that stay on the phone, so that nothing is fetched twice. iOS may clear them away when space is short.
@@ -95,6 +100,17 @@ enum Kept {
         let place = file(address)
         if let kept = try? Data(contentsOf: place), !kept.isEmpty { return kept }
         let fresh = try Net.get(address, most: most, wait: wait).data
+        try? fresh.write(to: place, options: .atomic)
+        return fresh
+    }
+
+    /// An answer that may change: kept for a week. A server that hangs is asked again soon, over a new connection.
+    static func answer(_ address: String) throws -> Data {
+        let place = file(address)
+        if let day = (try? place.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate, day.timeIntervalSinceNow > -7 * 86400,
+           let kept = try? Data(contentsOf: place), !kept.isEmpty { return kept }
+        let fresh: Data
+        if let quick = try? Net.get(address, wait: 5).data { fresh = quick } else { fresh = try Net.get(address, wait: 12, anew: true).data }
         try? fresh.write(to: place, options: .atomic)
         return fresh
     }

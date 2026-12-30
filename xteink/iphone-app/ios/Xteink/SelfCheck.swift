@@ -166,7 +166,11 @@ enum SelfCheck {
             let file = try Catalog.fetch(book), made = try FileFit.fit(name: file.name, data: file.data)
             return (shelf.books.count > 10 && !shelf.next.isEmpty && shelf.books.contains { $0.cover.hasPrefix("https") } && made.path.hasPrefix("/Books/"), "\(shelf.books.count) books, \(made.path)")
         }
-        for (museum, words) in [(Museum.cleveland, "hokusai"), (.wellcome, "skull"), (.nasa, "galaxy")] {
+        attempt("every subject begins at once") {
+            let start = Date(), counts = Museum.themes.map { theme in theme.ask.reduce(0) { $0 + ($1.key.readyPage($1.value)?.works.count ?? 0) } }, took = Date().timeIntervalSince(start)
+            return ((counts.min() ?? 0) >= 8 && took < 1, "\(counts) in \(Int(took * 1000)) ms")
+        }
+        for (museum, words) in [(Museum.cleveland, "hokusai"), (.wellcome, "skulls"), (.nasa, "galaxies")] {
             attempt("pictures from \(museum.rawValue)") {
                 let start = Date(), page = try museum.look(words, page: 0), listed = Date().timeIntervalSince(start), second = try museum.look(words, page: 1)
                 guard let one = page.works.first else { return (false, "nothing") }

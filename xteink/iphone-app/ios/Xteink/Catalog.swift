@@ -150,8 +150,17 @@ enum Museum: String, CaseIterable {
 
     private static let count = 40
 
+    /// The first page of every subject comes with the app (tools/museums.py), so that nobody waits for a server to begin.
+    private static let ready: [String: [String: Any]] = {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("Web/send/museums.json"), let raw = try? Data(contentsOf: url) else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: raw)) as? [String: [String: Any]] ?? [:]
+    }()
+
+    func readyPage(_ what: String) -> Page? { Self.ready["\(rawValue)|\(what)"].flatMap { try? read($0) } }
+
     /// `page` counts from 0.
     func look(_ what: String, page: Int) throws -> Page {
+        if page == 0, let first = readyPage(what), !first.works.isEmpty { return first }
         let address: String, ask: [(String, String)]
         switch self {
         case .cleveland:
@@ -168,12 +177,20 @@ enum Museum: String, CaseIterable {
         parts.queryItems = ask.map { URLQueryItem(name: $0.0, value: $0.1) }
         // A plus sign would be read as a space.
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        return try read(Net.get(parts.url!.absoluteString, wait: 12).data)
+        let whole = parts.url!.absoluteString
+        do { return try read(Kept.answer(whole)) } catch {
+            try? FileManager.default.removeItem(at: Kept.file(whole))  // an answer nobody can read is not kept
+            throw error
+        }
     }
 
     /// Wide pictures lose too much on a tall screen and are left out.
     func read(_ raw: Data) throws -> Page {
         guard let top = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else { throw FitError("The collection does not answer right now.") }
+        return try read(top)
+    }
+
+    private func read(_ top: [String: Any]) throws -> Page {
         let rows: [[String: Any]]?
         switch self {
         case .cleveland: rows = top["data"] as? [[String: Any]]
