@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    @AppStorage("introSeen") private var introSeen = true
     @State private var importing: String?
     @State private var pairing = false
     @State private var pairCode = ""
@@ -41,6 +42,10 @@ struct SettingsView: View {
                     .font(Look.font(14))
                     .foregroundStyle(Color(white: 0.72))
                     .padding(.top, 6)
+
+                #if os(iOS)
+                Pill("See the introduction again") { introSeen = false }
+                #endif
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("What this device can do")
