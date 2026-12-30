@@ -1,0 +1,85 @@
+# Builds the iPhone app on a Mac at GitHub, because it is written on a Windows PC. See xteink/iphone-app/WINDOWS.md.
+name: iPhone app
+
+on:
+  push:
+    branches: [main]
+    paths: ["xteink/iphone-app/**", ".github/workflows/iphone-app.yml"]
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: Send it to TestFlight (needs the Apple secrets)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-app-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  build:
+    if: ${{ !inputs.testflight }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: xteink/iphone-app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest Xcode and XcodeGen
+        run: |
+          newest="$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1)"
+          sudo xcode-select -s "$newest"
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+      - name: Build
+        run: |
+          set -o pipefail
+          cd ios && xcodegen generate
+          if ! xcodebuild -project Xteink.xcodeproj -scheme Xteink -configuration Debug \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO build > build.txt 2>&1; then
+            grep -E "error:" build.txt | sort -u | head -9 | while read -r line; do echo "::error::${line#$PWD/}"; done
+            tail -40 build.txt
+            exit 1
+          fi
+          tail -3 build.txt
+      - name: Open it on a virtual iPhone
+        run: |
+          id="$(xcrun simctl list devices available -j | python3 -c 'import json, sys; d = json.load(sys.stdin)["devices"]; p = [x for k in sorted(d) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")]; print(p[-1]["udid"])')"
+          xcrun simctl boot "$id" || true
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" ios/DerivedData/Build/Products/Debug-iphonesimulator/Xteink.app
+          xcrun simctl launch "$id" app.xteink.companion
+          sleep 12
+          xcrun simctl io "$id" screenshot "$RUNNER_TEMP/iphone.png"
+          xcrun simctl spawn "$id" launchctl list | grep -q app.xteink.companion || { echo "::error::The app closed by itself after it was opened."; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-picture
+          path: ${{ runner.temp }}/iphone.png
+          if-no-files-found: ignore
+
+  testflight:
+    if: ${{ inputs.testflight }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest Xcode and XcodeGen
+        run: |
+          newest="$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1)"
+          sudo xcode-select -s "$newest"
+          command -v xcodegen || brew install xcodegen
+      - name: Sign and send to TestFlight
+        working-directory: xteink/iphone-app
+        env:
+          DEVELOPMENT_TEAM: ${{ secrets.DEVELOPMENT_TEAM }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: bash scripts/upload-testflight.sh
