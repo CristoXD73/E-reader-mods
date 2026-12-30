@@ -1,1 +1,0 @@
-{ "name": "Send to Xteink", "short_name": "Send", "start_url": "./", "display": "standalone", "background_color": "#191918", "theme_color": "#191918", "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }] }

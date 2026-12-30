@@ -6,6 +6,19 @@ const two = n => String(n).padStart(2, "0"), iso = d => `${d.getFullYear()}-${tw
 const apart = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5), rows = s => (s || "").split("\n").map(x => x.trim()).filter(Boolean);
 const spoken = d => `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+// A photo in the four greys of the screen: dots that the eye mixes, a printed pattern, or flat
+export function mix(c, w, h, { light = 0, contrast = 0, how = "Dots", turned = false } = {}) {
+  const im = c.getImageData(0, 0, w, h), d = im.data, g = new Float32Array(w * h), k = contrast >= 0 ? 1 + contrast / 40 : 1 + contrast / 125;
+  for (let i = 0; i < g.length; i++) { const v = ((.299 * d[i * 4] + .587 * d[i * 4 + 1] + .114 * d[i * 4 + 2]) - 128) * k + 128 + light * 1.4; g[i] = Math.min(255, Math.max(0, turned ? 255 - v : v)); }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, v = g[i] + (how === "Print" ? (BAYER[y % 4 * 4 + x % 4] / 15 - .5) * 84 : 0), to = how === "Two tones" ? (v < 128 ? 0 : 255) : Math.min(3, Math.max(0, Math.round(v / 85))) * 85;
+    if (how === "Dots" || how === "Two tones") { const e = g[i] - to; if (x + 1 < w) g[i + 1] += e * 7 / 16; if (y + 1 < h) { if (x) g[i + w - 1] += e * 3 / 16; g[i + w] += e * 5 / 16; if (x + 1 < w) g[i + w + 1] += e / 16; } }
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = to; d[i * 4 + 3] = 255;
+  }
+  c.putImageData(im, 0, 0);
+}
+
 export class Pen {
   constructor(canvas) { this.c = canvas.getContext("2d"); this.hits = []; this.c.fillStyle = PAPER; this.c.fillRect(0, 0, W, H); }
   font(size, o = {}) { this.c.font = `${o.italic ? "italic " : ""}${o.weight || 400} ${size}px ${FACE[o.face || "sans"]}`; }
@@ -36,7 +49,11 @@ export class Pen {
   disc(x, y, r, fill = INK) { this.c.fillStyle = fill; this.c.beginPath(); this.c.arc(x, y, r, 0, 7); this.c.fill(); }
   ring(x, y, r, wide, share = 1, color = INK) { this.c.strokeStyle = color; this.c.lineWidth = wide; this.c.lineCap = share < 1 ? "round" : "butt"; this.c.beginPath(); this.c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * share); this.c.stroke(); this.c.lineCap = "butt"; }
   tick(x, y, s, wide = 4, color = INK) { this.c.strokeStyle = color; this.c.lineWidth = wide; this.c.lineCap = this.c.lineJoin = "round"; this.c.beginPath(); this.c.moveTo(x, y + s * .55); this.c.lineTo(x + s * .36, y + s * .9); this.c.lineTo(x + s, y + s * .1); this.c.stroke(); this.c.lineCap = "butt"; }
-  photo(im, x, y, w, h, r = 0) { const k = Math.max(w / im.width, h / im.height), a = w / k, b = h / k; this.c.save(); this.c.beginPath(); this.c.roundRect(x, y, w, h, r); this.c.clip(); this.c.filter = "grayscale(1)"; this.c.drawImage(im, (im.width - a) / 2, (im.height - b) * .35, a, b, x, y, w, h); this.c.restore(); }
+  photo(im, x, y, w, h, r = 0) {
+    const k = Math.max(w / im.width, h / im.height), a = w / k, b = h / k, s = document.createElement("canvas"); s.width = Math.round(w); s.height = Math.round(h);
+    const c = s.getContext("2d", { willReadFrequently: true }); c.fillStyle = PAPER; c.fillRect(0, 0, s.width, s.height); c.drawImage(im, (im.width - a) / 2, (im.height - b) * .35, a, b, 0, 0, s.width, s.height); mix(c, s.width, s.height);
+    this.c.save(); this.c.beginPath(); this.c.roundRect(x, y, w, h, r); this.c.clip(); this.c.drawImage(s, Math.round(x), Math.round(y)); this.c.restore();
+  }
   hit(x, y, w, h, does) { this.hits.push({ x, y, w, h, does }); }
   // Code 39, the plain bar code: letters, figures and the dash
   bars(text, x, y, width, h) {
@@ -54,7 +71,8 @@ const LOTS = [["Great luck", "The door you were going to knock on is already ope
 const TYPES = { INTJ: ["The long plan", "Sees the end first, then works back to today."], INTP: ["The open question", "Takes ideas apart to see what makes them tick."], ENTJ: ["The first step", "Turns a room full of talk into a list."], ENTP: ["The other side", "Argues for fun and finds the better idea on the way."], INFJ: ["The quiet compass", "Knows where it should go, and who should come along."], INFP: ["The inner page", "Feels first, writes it down, means every word."], ENFJ: ["The warm voice", "Brings people together and remembers their names."], ENFP: ["The bright spark", "Starts ten things because all ten are wonderful."],
   ISTJ: ["The steady hand", "Says it once, does it, and files it."], ISFJ: ["The kept promise", "Notices what you need before you ask."], ESTJ: ["The clear order", "Knows the rules, the time and the way."], ESFJ: ["The full table", "Nobody leaves hungry or unheard."], ISTP: ["The right tool", "Fixes it first, explains it later, maybe."], ISFP: ["The soft colour", "Lives in the moment and makes it beautiful."], ESTP: ["The quick start", "Already doing it while others decide."], ESFP: ["The open window", "Makes an ordinary day feel like a good one."] };
 
-const today = new Date(), year = today.getFullYear(), inYear = `${year + (today.getMonth() > 5 ? 1 : 0)}-06-01`;
+let today = new Date(); const year = today.getFullYear(), inYear = `${year + (today.getMonth() > 5 ? 1 : 0)}-06-01`;
+export const setToday = d => { today = d; }, getToday = () => today;
 const PHOTO = { k: "photo", label: "Photo", type: "photo" };
 function month(p, y, m, x, top, w, o = {}) {  // one month as a grid; gives back where it ends
   const first = (new Date(y, m, 1).getDay() - (o.monday ? 1 : 0) + 7) % 7, n = new Date(y, m + 1, 0).getDate(), cell = w / 7, high = o.high || cell, size = o.size || cell * .46;
@@ -95,7 +113,7 @@ export const TOOLS = [
       p.edge(22, 22, 436, 756, 3, 18); if (m.photo) p.photo(m.photo, 50, 50, 132, 132, 66); const s = p.size(v.name, 380, 190, 76, 28, { weight: 600, lead: 1.02 }), y = p.put(v.name, 50, 236, s, { weight: 600, width: 380, lead: 1.02, max: 3 }); p.put(v.does, 50, y + 14, 27, { width: 380, max: 2, color: DARK });
       const l = rows(v.lines).slice(0, 5); p.line(50, 716 - l.length * 40, 430, 716 - l.length * 40, 2); l.forEach((t, i) => p.put(t, 50, 736 - (l.length - i) * 40, p.size(t, 380, 32, 24, 14), { width: 380, max: 1 }));
     } },
-  { id: "lot", name: "Cyber Divination", group: "Delight", about: "Ask, then draw a lot. For fun.", fields: [{ k: "ask", label: "Your question", value: "Will it be a good day?" }], action: { label: "Draw a lot", does: v => { let n; do n = Math.floor(Math.random() * LOTS.length); while (n === v.lot); v.lot = n; } },
+  { id: "lot", name: "Draw a Lot", group: "Delight", about: "Ask, then draw a lot. For fun.", fields: [{ k: "ask", label: "Your question", value: "Will it be a good day?" }], action: { label: "Draw a lot", does: v => { let n; do n = Math.floor(Math.random() * LOTS.length); while (n === v.lot); v.lot = n; } },
     draw(p, v) {
       p.edge(30, 30, 420, 740, 4, 0); p.edge(42, 42, 396, 716, 1); p.put(v.ask, 70, 72, 24, { face: "serif", italic: true, align: "center", width: 340, max: 3 }); const l = LOTS[v.lot];
       if (!l) { for (let i = 0; i < 7; i++) { const x = 156 + i * 28, up = i === 3 ? 60 : (i * 37 % 26); p.box(x - 7, 300 - up, 14, 200, i % 2 ? DARK : INK, 4); } p.box(130, 400, 220, 250, INK, 14); p.box(146, 470, 188, 90, PAPER, 6); p.put("LOTS", 240, 490, 44, { align: "center", weight: 600 }); return; }
@@ -142,7 +160,7 @@ export const TOOLS = [
       if (rays) { c.save(); c.beginPath(); c.rect(0, 0, W, 330); c.clip(); c.fillStyle = INK; for (let i = 0; i < 18; i++) { const a = Math.PI + i * Math.PI / 18, b = a + Math.PI / 36; c.beginPath(); c.moveTo(240, 330); c.lineTo(240 + 700 * Math.cos(a), 330 + 700 * Math.sin(a)); c.lineTo(240 + 700 * Math.cos(b), 330 + 700 * Math.sin(b)); c.fill(); } p.disc(240, 330, 118, PAPER); p.disc(240, 330, 96); c.restore(); p.box(0, 326, W, 8); }
       const top = rays ? 376 : 60, room = rays ? 380 : 660, o = { weight: 600, lead: 1.04 }, s = p.size(text, 416, room, rays ? 92 : 124, 26, o); p.font(s, o); p.put(text, 32, rays ? top : Math.max(60, 750 - p.wrap(text, 416).length * s * 1.04), s, { ...o, width: 416, max: Math.floor(room / s / 1.04), color: night ? PAPER : INK });
     } },
-  { id: "brush", name: "Brush Calligraphy", group: "Creation", about: "Write on the screen with your mouse, finger or pen.", strokes: true, fields: [{ k: "brush", label: "Brush", type: "pick", options: ["Soft", "Firm", "Dry"], value: "Soft" }, { k: "size", label: "Size", type: "pick", options: ["Thin", "Medium", "Thick"], value: "Medium" }, { k: "paper", label: "Paper", type: "pick", options: ["Plain", "Squares", "Lines", "Night"], value: "Plain" }],
+  { id: "brush", name: "Brush Calligraphy", group: "Creation", about: "Write on the screen with your finger.", strokes: true, fields: [{ k: "brush", label: "Brush", type: "pick", options: ["Soft", "Firm", "Dry"], value: "Soft" }, { k: "size", label: "Size", type: "pick", options: ["Thin", "Medium", "Thick"], value: "Medium" }, { k: "paper", label: "Paper", type: "pick", options: ["Plain", "Squares", "Lines", "Night"], value: "Plain" }],
     action: [{ label: "Undo", does: v => { v.strokes = (v.strokes || []).slice(0, -1); } }, { label: "Clear", does: v => { v.strokes = []; } }],
     draw(p, v) {
       if (v.paper === "Night") p.box(0, 0, W, H); if (v.paper === "Lines") for (let y = 100; y < H; y += 100) p.line(30, y, 450, y, 1, GREY);
@@ -160,7 +178,7 @@ export const TOOLS = [
     draw(p, v) {
       const y = Math.min(9999, Math.max(1900, Number(v.year) || year)), n = apart(new Date(y, 0, 1), new Date(y + 1, 0, 1)), gone = Math.min(n, Math.max(0, apart(new Date(y, 0, 1), today) + 1)); p.put(String(y), 28, 28, 72, { weight: 600 });
       if (v.look === "Months") { for (let m = 0; m < 12; m++) { const x = 24 + m % 3 * 148, t = 136 + Math.floor(m / 3) * 164; p.put(MONTHS[m], x + 4, t, 19, { weight: 600 }); month(p, y, m, x, t + 32, 136, { size: 13.5, high: 20, mark: true, monday: v.monday === "Monday" }); } return; }
-      p.put(gone < n ? `${n - gone} days left` : "All gone", 452, 56, 27, { align: "right" }); for (let i = 0; i < n; i++) { const x = 38 + i % 17 * 25.25, t = 150 + Math.floor(i / 17) * 26.8; if (i === gone - 1) { p.ring(x, t, 8.5, 4); } else if (i < gone) p.disc(x, t, 8.5); else p.ring(x, t, 7, 2, 1, GREY); } p.put(`${Math.floor(100 * gone / n)} %`, 28, 750, 24, { weight: 600 });
+      p.put(gone < n ? `${n - gone} ${n - gone === 1 ? "day" : "days"} left` : "All gone", 452, 56, 27, { align: "right" }); for (let i = 0; i < n; i++) { const x = 38 + i % 17 * 25.25, t = 150 + Math.floor(i / 17) * 26.8; if (i === gone - 1) { p.ring(x, t, 8.5, 4); } else if (i < gone) p.disc(x, t, 8.5); else p.ring(x, t, 7, 2, 1, GREY); } p.put(`${Math.floor(100 * gone / n)} %`, 28, 750, 24, { weight: 600 });
     } },
   { id: "life", name: "Life Calendar", group: "Calendar", about: "Your life in weeks. A row is a year.", fields: [{ k: "born", label: "Born on", type: "date", value: "1995-01-01" }, { k: "years", label: "Years to show", type: "number", value: "90" }],
     draw(p, v) { const b = day(v.born); if (!b) return; const n = Math.min(110, Math.max(20, Number(v.years) || 90)), lived = Math.max(0, apart(b, today)), age = lived / 365.2425, high = 640 / n, wide = 412 / 52, r = Math.min(high, wide) * .74; p.put("Life in weeks", 28, 24, 38, { weight: 600 }); p.put(`${Math.floor(lived / 7).toLocaleString("en")} weeks so far`, 28, 72, 22, { color: DARK }); for (let y = 0; y < n; y++) { if (y % 10 === 0) p.put(String(y), 32, 118 + y * high - 3, 13, { align: "right", color: DARK }); for (let w = 0; w < 52; w++) { const x = 42 + w * wide, t = 118 + y * high; if (y + w / 52 < age) p.box(x, t, r, r); else p.edge(x + .5, t + .5, r - 1, r - 1, 1, 0, GREY); } } } },
@@ -180,8 +198,8 @@ export const TOOLS = [
     draw(p, v) { const list = rows(v.list).slice(0, 12), done = v.done ||= {}, high = Math.min(74, 610 / Math.max(1, list.length)), left = list.filter(t => !done[t]).length; p.put(v.title, 32, 34, 50, { weight: 600, width: 416, max: 1 }); p.put(list.length ? left ? `${left} to go` : "All done" : "", 32, 98, 24, { color: DARK }); list.forEach((t, i) => { const y = 150 + i * high; p.edge(34, y + 4, 30, 30, 3, 6); if (done[t]) p.tick(39, y + 5, 24, 5); p.put(t, 84, y + 3, 28, { width: 364, max: 1, color: done[t] ? GREY : INK }); p.hit(20, y - 8, 440, high, () => { if (done[t]) delete done[t]; else done[t] = 1; }); }); } },
   { id: "fonts", name: "Free Fonts", group: "Resources", about: "Free fonts for your books." }, { id: "words", name: "Word Bank", group: "Resources", about: "The words you looked up while reading." }, { id: "sites", name: "Custom book sites", group: "Resources", about: "Add a library or shop with an OPDS address. It then stands in the Book Store." },
 ];
-function quote(p, text, from) { const o = { face: "serif", lead: 1.32 }, s = p.size(text, 392, 500, 54, 19, o); p.put("“", 34, 44, 170, { face: "serif", weight: 700 }); const y = p.put(text, 44, 172, s, { ...o, width: 392, max: Math.floor(500 / s / 1.32) }); if (from) { p.line(44, Math.max(y + 18, 690), 104, Math.max(y + 18, 690), 4); p.put(from, 44, 712, 23, { width: 392, max: 2, weight: 500 }); } }
-function empty(p, head, words) { p.edge(40, 250, 400, 300, 3, 16); p.put(head, 60, 316, 34, { align: "center", width: 360, weight: 600 }); p.put(words, 70, 386, 24, { align: "center", width: 340, lead: 1.35, color: DARK }); }
+export function quote(p, text, from) { const o = { face: "serif", lead: 1.32 }, s = p.size(text, 392, 500, 54, 19, o); p.put("“", 34, 44, 170, { face: "serif", weight: 700 }); const y = p.put(text, 44, 172, s, { ...o, width: 392, max: Math.floor(500 / s / 1.32) }); if (from) { p.line(44, Math.max(y + 18, 690), 104, Math.max(y + 18, 690), 4); p.put(from, 44, 712, 23, { width: 392, max: 2, weight: 500 }); } }
+export function empty(p, head, words) { p.edge(40, 250, 400, 300, 3, 16); p.put(head, 60, 316, 34, { align: "center", width: 360, weight: 600 }); p.put(words, 70, 386, 24, { align: "center", width: 340, lead: 1.35, color: DARK }); }
 
 // The icons: one path each, in a gradient of grey
 export const ICONS = {

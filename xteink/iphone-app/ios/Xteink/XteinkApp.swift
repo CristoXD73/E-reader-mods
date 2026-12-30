@@ -15,5 +15,8 @@ struct XteinkApp: App {
                 .frame(minWidth: 820, minHeight: 700)
                 #endif
         }
+        #if os(iOS)
+        .backgroundTask(.appRefresh(Daily.task)) { await Daily.morning(AppModel.shared.deviceSend) }
+        #endif
     }
 }

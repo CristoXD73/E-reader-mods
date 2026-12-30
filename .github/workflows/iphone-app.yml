@@ -53,15 +53,33 @@ jobs:
           xcrun simctl boot "$id" || true
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" ios/DerivedData/Build/Products/Debug-iphonesimulator/Xteink.app
-          xcrun simctl launch "$id" app.xteink.companion
-          sleep 12
-          xcrun simctl io "$id" screenshot "$RUNNER_TEMP/iphone.png"
-          xcrun simctl spawn "$id" launchctl list | grep -q app.xteink.companion || { echo "::error::The app closed by itself after it was opened."; exit 1; }
+          app=app.xteink.companion; shots="$RUNNER_TEMP/iphone"; mkdir -p "$shots"
+          xcrun simctl launch "$id" $app -check 1
+          home="$(xcrun simctl get_app_container "$id" $app data)"
+          for i in $(seq 60); do [ -f "$home/Documents/check.txt" ] && break; sleep 5; done
+          cp "$home/Documents/check.txt" "$shots/" || { echo "::error::The check never finished."; exit 1; }
+          cat "$shots/check.txt"
+          shot() { name="$1"; shift; xcrun simctl terminate "$id" $app || true; xcrun simctl launch "$id" $app -demo 1 "$@"; sleep 9; xcrun simctl io "$id" screenshot "$shots/$name.png"; }
+          shot send -tab send
+          shot books -tab browse -browse Books
+          shot wallpapers -tab browse -browse Wallpapers
+          shot manga -tab browse -browse Manga
+          shot fonts -tab browse -browse Fonts
+          shot make -tab make
+          shot tool -tab make -tool quote
+          shot studio -tab make -tool studio
+          shot me -tab me
+          shot files -tab me -under files
+          shot link -tab me -under link
+          shot find -tab me -under find
+          xcrun simctl spawn "$id" launchctl list | grep -q $app || { echo "::error::The app closed by itself after it was opened."; exit 1; }
+          grep "^BAD" "$shots/check.txt" | while read -r line; do echo "::error::$line"; done
+          grep -q "^ALL GOOD" "$shots/check.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: iphone-picture
-          path: ${{ runner.temp }}/iphone.png
+          path: ${{ runner.temp }}/iphone
           if-no-files-found: ignore
 
   testflight:

@@ -10,10 +10,14 @@ import AppKit
 /// Pick a book and it goes. It is made to fit first, and waits by itself when the reader sleeps.
 struct NativeSendView: View {
     @EnvironmentObject var model: AppModel
-    var onMore: () -> Void = {}
     @State private var items: [DeviceSend.QueueItem] = []
     @State private var picking = false
     @State private var photos: [PhotosPickerItem] = []
+    @State private var pages: [PhotosPickerItem] = []
+    @State private var choosing = false
+    @State private var comic = ""
+    @State private var naming = false
+    @State private var writing = false
 
     private var waiting: Bool { items.contains { $0.state == "queued" } && !items.contains { $0.state == "sending" } }
     private var unpaired: Bool { !ReaderHub.shared.paired }
@@ -39,18 +43,19 @@ struct NativeSendView: View {
             if items.isEmpty && model.adding == 0 { empty } else { list }
 
             VStack(spacing: 14) {
-                if !model.addNote.isEmpty { hint(model.addNote).onTapGesture { model.addNote = "" } } else if unpaired { hint("Pair the reader under Link first.") } else if waiting { hint("Press the reader's power button to send now. Or leave this open and it goes when the reader next wakes.") }
+                if !model.addNote.isEmpty { hint(model.addNote).onTapGesture { model.addNote = "" } } else if unpaired { hint("Pair the reader under Xteink first.") } else if waiting { hint("Press the reader's power button to send now. Or leave this open and it goes when the reader next wakes.") }
                 HStack(spacing: 10) {
-                    Button { picking = true } label: { wide("Add books").foregroundStyle(Look.ink).background(Look.bone, in: Capsule()) }
+                    Button { picking = true } label: { wide("Add books").foregroundStyle(Look.ink).background(Look.marigold, in: Capsule()) }
                     PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) {
                         wide("Photos").foregroundStyle(Look.bone).background(Look.raised, in: Capsule())
                     }
                     .frame(width: 104)
                     Menu {
-                        Button("Book store, comics and more", action: onMore)
+                        Button("Link or text", systemImage: "link") { writing = true }
+                        Button("Pictures into one comic", systemImage: "rectangle.stack") { choosing = true }
                         if items.contains(where: { $0.state == "sent" }) { Button("Clear sent") { model.deviceSend.clearSent(); refresh() } }
                     } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 18, weight: .medium)).foregroundStyle(Look.bone)
+                        Image(systemName: "plus").font(.system(size: 18, weight: .medium)).foregroundStyle(Look.bone)
                             .frame(width: 54, height: 54).background(Look.raised, in: Circle()).contentShape(Circle())
                     }
                     .accessibilityLabel("More")
@@ -74,12 +79,31 @@ struct NativeSendView: View {
                 Task { if let data = try? await photo.loadTransferable(type: Data.self) { model.take(picture: data, name: name) } }
             }
         }
+        .photosPicker(isPresented: $choosing, selection: $pages, maxSelectionCount: 200, selectionBehavior: .ordered, matching: .images)
+        .onChange(of: pages) { _, chosen in if !chosen.isEmpty { comic = ""; naming = true } }
+        .alert("Name of the comic", isPresented: $naming) {
+            TextField("Holiday", text: $comic)
+            Button("Make it") { makeComic() }
+            Button("Cancel", role: .cancel) { pages = [] }
+        } message: { Text(pages.count == 1 ? "1 picture" : "\(pages.count) pictures, in the order you chose them") }
+        .sheet(isPresented: $writing) { TextSheet().environmentObject(model) }
         .task {
             while !Task.isCancelled {
                 refresh()
-                let busy = model.adding > 0 || items.contains { ["queued", "sending"].contains($0.state) }
+                let busy = model.adding > 0 || items.contains { ["getting", "queued", "sending"].contains($0.state) }
                 try? await Task.sleep(for: .milliseconds(busy ? 250 : 900))
             }
+        }
+    }
+
+    private func makeComic() {
+        let chosen = pages, name = FileFit.fileName(comic.isEmpty ? "Pictures \(Self.stamp.string(from: Date()))" : comic)
+        pages = []
+        Task {
+            var raw: [Data] = []
+            for one in chosen { if let data = try? await one.loadTransferable(type: Data.self) { raw += Comic.pages(data) } }
+            let all = raw
+            model.take(name) { [(name + ".cbz", try Comic.file(all).data)] }
         }
     }
 
@@ -128,12 +152,12 @@ struct NativeSendView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(item.title).font(Look.font(19)).lineLimit(2)
                 Text(line(item)).font(Look.font(15)).foregroundStyle(Look.quiet).lineLimit(3)
-                if item.state == "sending" {
-                    ProgressView(value: min(1, item.part)).tint(Look.bone).padding(.top, 4)
+                if ["sending", "getting"].contains(item.state) {
+                    ProgressView(value: min(1, item.part)).tint(Look.marigold).padding(.top, 4)
                 }
             }
             Spacer(minLength: 0)
-            if item.state == "ready" { quiet(item.why.isEmpty ? "Send" : "Try again") { model.deviceSend.sendItem(item.id); refresh() } }
+            if ["ready", "kept"].contains(item.state) { quiet(item.why.isEmpty ? "Send" : "Try again") { model.deviceSend.sendItem(item.id); refresh() } }
             if item.state != "sending" {
                 Button { model.deviceSend.dropItem(item.id); refresh() } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .medium)).foregroundStyle(Look.quiet)
@@ -144,11 +168,17 @@ struct NativeSendView: View {
             }
         }
         .padding(.vertical, 12)
+        .contextMenu {
+            if !["getting", "sending"].contains(item.state) {
+                Button("Share the file", systemImage: "square.and.arrow.up") { if let file = model.deviceSend.file(item.id) { Share.show(file.data, name: file.name) } }
+            }
+        }
     }
 
     private func line(_ item: DeviceSend.QueueItem) -> String {
         if !item.why.isEmpty { return item.why }
         switch item.state {
+        case "getting": return "Fetching the pages, \(Int(min(1, item.part) * 100))%"
         case "queued": return "Waiting for the reader"
         case "sending": return "Sending \(Int(min(1, item.part) * 100))%"
         case "sent": return item.note.contains(". ") ? "On \(model.readerName). \(item.note.components(separatedBy: ". ").last ?? "")" : "On \(model.readerName)"
@@ -183,5 +213,36 @@ struct NativeSendView: View {
             Text(text).font(Look.font(16)).foregroundStyle(Look.bone.opacity(0.72)).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A link becomes the page behind it, anything else a small book.
+private struct TextSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Link or text").font(Look.font(26, .light)).padding(.top, 26)
+            Text("A link to an article becomes a book. So does any text.").font(Look.font(16)).foregroundStyle(Look.quiet)
+            TextEditor(text: $text).font(Look.font(18)).scrollContentBackground(.hidden).focused($typing)
+                .padding(10).background(Look.raised, in: RoundedRectangle(cornerRadius: 16))
+            HStack(spacing: 10) {
+                PasteButton(payloadType: String.self) { all in
+                    let pasted = all.joined(separator: "\n")
+                    DispatchQueue.main.async { text = pasted }
+                }
+                .tint(Look.raised).buttonBorderShape(.capsule)
+                Pill("Send to \(model.readerName)", tint: Look.marigold, wide: true) { model.take(text: text); dismiss() }
+                    .disabled(text.isEmpty).opacity(text.isEmpty ? 0.45 : 1)
+            }
+        }
+        .padding(.horizontal, 20).padding(.bottom, 14)
+        .foregroundStyle(Look.bone)
+        .background(Look.ink.ignoresSafeArea())
+        .presentationDragIndicator(.visible)
+        .onAppear { typing = true }
     }
 }

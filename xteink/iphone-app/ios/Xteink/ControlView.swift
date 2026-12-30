@@ -12,6 +12,11 @@ enum Look {
     static let raised = Color(red: 0.153, green: 0.153, blue: 0.145)
     static let bone = Color(red: 0.914, green: 0.894, blue: 0.855)
     static let quiet = bone.opacity(0.6)
+    static let marigold = Color(red: 0.949, green: 0.706, blue: 0.255)
+    static let sky = Color(red: 0.459, green: 0.718, blue: 0.898)
+    static let coral = Color(red: 0.965, green: 0.482, blue: 0.424)
+    static let leaf = Color(red: 0.584, green: 0.780, blue: 0.467)
+    static let iris = Color(red: 0.718, green: 0.620, blue: 0.937)
 
     private static let registered: Void = {
         let url = Bundle.main.resourceURL?.appendingPathComponent("Web/send/Jost.ttf")
@@ -126,7 +131,7 @@ struct ControlView: View {
 
     private var restTitle: String {
         switch reader.phase {
-        case .unpaired: return "Pair it under Link"
+        case .unpaired: return "Pair it under Xteink"
         case .looking: return "Looking for it"
         case .waking: return "Waking up"
         default: return reader.hint.isEmpty ? "Tap to wake" : "It will wake soon"
@@ -135,7 +140,7 @@ struct ControlView: View {
 
     private func ended(_ value: DragGesture.Value, in size: CGSize) {
         guard awake else {
-            if reader.phase == .unpaired { model.select(.link) } else { reader.wake() }
+            if reader.phase == .unpaired { model.show(.link) } else { reader.wake() }
             return
         }
         func part(_ v: CGFloat, _ of: CGFloat) -> Double { Double(min(max(v / max(of, 1), 0), 1)) }

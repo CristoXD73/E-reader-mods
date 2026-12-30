@@ -25,7 +25,7 @@ final class ReaderHub {
     func run<T>(_ search: Search = .full, _ body: (X4Link) throws -> T) throws -> T {
         try work.sync {
             let key = linkKey()
-            guard key.count == 32 else { throw X4Error.message("Pair the reader under Link first.") }
+            guard key.count == 32 else { throw X4Error.message("Pair the reader under Xteink first.") }
             let link = try ready(search, key: key)
             defer {
                 usedAt = Date()

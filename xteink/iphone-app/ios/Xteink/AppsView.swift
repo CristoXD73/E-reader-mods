@@ -107,7 +107,7 @@ struct AppsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Apps").font(Look.font(30, .light))
+                    Text("Small apps for the reader").font(Look.font(20))
                     Spacer()
                     pill("Send all", on: true) { sender.send(ReaderApp.all) }
                         .disabled(sender.busy).opacity(sender.busy ? 0.4 : 1)
@@ -168,7 +168,7 @@ struct AppsView: View {
                 .padding(.horizontal, 20)
                 .frame(minHeight: 40)
                 .foregroundStyle(on ? Look.ink : Look.bone)
-                .background(on ? Look.bone : Look.raised, in: Capsule())
+                .background(on ? Look.sky : Look.raised, in: Capsule())
         }
         .buttonStyle(.plain)
     }

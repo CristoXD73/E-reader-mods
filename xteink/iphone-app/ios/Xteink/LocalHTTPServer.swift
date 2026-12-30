@@ -72,8 +72,7 @@ final class LocalHTTPServer {
             var next = buffer
             if let data { next.append(data) }
             if let request = Self.parse(next) {
-                let response = self.handler?(request) ?? .missing()
-                self.send(response, on: connection)
+                DispatchQueue.global(qos: .userInitiated).async { self.send(self.handler?(request) ?? .missing(), on: connection) }
                 return
             }
             if error != nil || isComplete || next.count > 90 << 20 {

@@ -1,0 +1,226 @@
+[
+ {
+  "id": "quote",
+  "name": "Famous Quotes",
+  "group": "Every day",
+  "about": "A sentence that lasted.",
+  "daily": true
+ },
+ {
+  "id": "poem",
+  "name": "Poem of the Day",
+  "group": "Every day",
+  "about": "A few lines, not more.",
+  "daily": true
+ },
+ {
+  "id": "opening",
+  "name": "From a Classic",
+  "group": "Every day",
+  "about": "A passage, to make you want the book.",
+  "daily": true
+ },
+ {
+  "id": "word",
+  "name": "Word of the Day",
+  "group": "Every day",
+  "about": "One word, and how to use it.",
+  "daily": true
+ },
+ {
+  "id": "history",
+  "name": "Today in History",
+  "group": "Every day",
+  "about": "What happened on this date.",
+  "daily": true
+ },
+ {
+  "id": "trivia",
+  "name": "Odd Facts",
+  "group": "Every day",
+  "about": "A question and its answer.",
+  "daily": true
+ },
+ {
+  "id": "saying",
+  "name": "Where It Comes From",
+  "group": "Every day",
+  "about": "A saying, what it means, and its story.",
+  "daily": true
+ },
+ {
+  "id": "think",
+  "name": "Thought Experiment",
+  "group": "Every day",
+  "about": "Something to turn over in your head.",
+  "daily": true
+ },
+ {
+  "id": "ask",
+  "name": "A Question for You",
+  "group": "Every day",
+  "about": "Answer it, or leave the lines empty and think.",
+  "daily": true
+ },
+ {
+  "id": "tip",
+  "name": "Maker's Tip",
+  "group": "Every day",
+  "about": "For people who build things.",
+  "daily": true
+ },
+ {
+  "id": "joke",
+  "name": "Bad Jokes",
+  "group": "Every day",
+  "about": "Sorry in advance.",
+  "daily": true
+ },
+ {
+  "id": "nonsense",
+  "name": "Deep Nonsense",
+  "group": "Every day",
+  "about": "Sounds wise. Is not.",
+  "daily": true
+ },
+ {
+  "id": "studio",
+  "name": "Picture Studio",
+  "group": "Creation",
+  "about": "Any photo, made for the four greys of the screen.",
+  "daily": false
+ },
+ {
+  "id": "lyric",
+  "name": "Lyric Poster",
+  "group": "Delight",
+  "about": "The lines you cannot get out of your head.",
+  "daily": false
+ },
+ {
+  "id": "badge",
+  "name": "Work Badge",
+  "group": "Delight",
+  "about": "Your Xteink on a lanyard.",
+  "daily": false
+ },
+ {
+  "id": "card",
+  "name": "Personal Card",
+  "group": "Delight",
+  "about": "A visiting card that does not run out.",
+  "daily": false
+ },
+ {
+  "id": "lot",
+  "name": "Draw a Lot",
+  "group": "Delight",
+  "about": "Ask, then draw a lot. For fun.",
+  "daily": false
+ },
+ {
+  "id": "coin",
+  "name": "Decision Coin",
+  "group": "Delight",
+  "about": "Two answers, one coin.",
+  "daily": false
+ },
+ {
+  "id": "mbti",
+  "name": "MBTI Identity",
+  "group": "Delight",
+  "about": "Your four letters, large.",
+  "daily": false
+ },
+ {
+  "id": "receipt",
+  "name": "Receipt",
+  "group": "Creation",
+  "about": "A receipt for your day.",
+  "daily": false
+ },
+ {
+  "id": "cover",
+  "name": "Create Book Cover",
+  "group": "Creation",
+  "about": "For a book that came without one.",
+  "daily": false
+ },
+ {
+  "id": "todo",
+  "name": "Todo List",
+  "group": "Creation",
+  "about": "What today is for. Tap a line to tick it off.",
+  "daily": false
+ },
+ {
+  "id": "boost",
+  "name": "Motivation Boost",
+  "group": "Creation",
+  "about": "A short push for the day.",
+  "daily": true
+ },
+ {
+  "id": "brush",
+  "name": "Brush Calligraphy",
+  "group": "Creation",
+  "about": "Write on the screen with your finger.",
+  "daily": false
+ },
+ {
+  "id": "month",
+  "name": "Calendar Poster",
+  "group": "Calendar",
+  "about": "This month, large.",
+  "daily": true
+ },
+ {
+  "id": "count",
+  "name": "Countdown",
+  "group": "Calendar",
+  "about": "Days until the day.",
+  "daily": true
+ },
+ {
+  "id": "year",
+  "name": "Year Calendar",
+  "group": "Calendar",
+  "about": "The whole year, and how much of it is gone.",
+  "daily": true
+ },
+ {
+  "id": "life",
+  "name": "Life Calendar",
+  "group": "Calendar",
+  "about": "Your life in weeks. A row is a year.",
+  "daily": true
+ },
+ {
+  "id": "review",
+  "name": "Highlight Review",
+  "group": "Reading & Habits",
+  "about": "Your reading highlights back, one a day.",
+  "daily": false
+ },
+ {
+  "id": "quest",
+  "name": "The Reading Quest",
+  "group": "Reading & Habits",
+  "about": "Your reading goal and how close you are.",
+  "daily": false
+ },
+ {
+  "id": "journal",
+  "name": "Life Journal",
+  "group": "Reading & Habits",
+  "about": "A simple habit tracker. Tap a day to tick it.",
+  "daily": false
+ },
+ {
+  "id": "check",
+  "name": "Checklister",
+  "group": "Reading & Habits",
+  "about": "A checklist for the sleep screen. Tap a line to tick it.",
+  "daily": false
+ }
+]

@@ -12,7 +12,7 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Link")
+                Text("Pairing and name")
                     .font(Look.font(30, .light))
                 Text("This app talks to \(model.readerName) itself, over Wi-Fi. Keys stay in the Keychain and are never built into the app.")
                     .foregroundStyle(Color(white: 0.62))
@@ -34,7 +34,7 @@ struct SettingsView: View {
                 keyBlock("Find My public key", text: $model.findPublicText, kind: "findPublic", help: "Import public.key so the app can hear the reader nearby.")
 
                 Button("Save") { model.saveSettings() }
-                    .buttonStyle(.glassProminent).tint(Look.bone).foregroundStyle(Look.ink)
+                    .buttonStyle(.glassProminent).tint(Look.iris).foregroundStyle(Look.ink)
                     .frame(maxWidth: .infinity)
 
                 Text(model.status)
@@ -96,7 +96,7 @@ struct SettingsView: View {
                     .buttonStyle(.glass)
             } else {
                 Button("Pair iPhone") { startPairing() }
-                    .buttonStyle(.glassProminent).tint(Look.bone).foregroundStyle(Look.ink)
+                    .buttonStyle(.glassProminent).tint(Look.iris).foregroundStyle(Look.ink)
             }
         }
         .padding(16)

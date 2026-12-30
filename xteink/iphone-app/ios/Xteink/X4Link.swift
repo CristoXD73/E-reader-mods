@@ -18,7 +18,7 @@ enum X4Refusal: Error, LocalizedError {
         switch self {
         case .asleep: return "The Xteink is asleep."
         case .busyTouch: return "The Xteink is still busy with the last touch."
-        case .wrongKey: return "The reader has a different key. Pair it again under Link."
+        case .wrongKey: return "The reader has a different key. Pair it again under Xteink."
         }
     }
 }

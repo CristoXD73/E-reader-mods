@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Manga</title>
+<link rel="stylesheet" href="make.css">
+</head>
+<body class="manga">
+<header class="top"><button class="back" id="back" aria-label="Back" hidden><svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></svg></button><h1 id="head">My manga</h1></header>
+<form class="field" id="find"><input id="address" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"><button id="gogo">Add</button></form>
+<p class="problem" id="problem" role="alert" hidden></p>
+<main id="place"></main>
+<div id="deal" hidden><button class="second" id="keep">Keep on phone</button><button id="get">Send to Xteink</button></div>
+<p id="toast" role="status"></p>
+<script type="module" src="manga.js"></script>
+</body>
+</html>
