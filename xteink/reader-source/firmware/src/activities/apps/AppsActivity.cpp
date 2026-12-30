@@ -20,6 +20,7 @@
 #include "activities/findmy/FindMyActivity.h"
 #include "activities/manga/MangaActivity.h"
 #include "activities/reader/ShowPlanes.h"
+#include "activities/sleeppic/SleepPicturesActivity.h"
 #include "activities/wordle/WordleActivity.h"
 #include "activities/words/WordListActivity.h"
 #include "fontIds.h"
@@ -121,6 +122,7 @@ void AppsActivity::open(const std::string& what) {
   else if (what == "findmy") next = std::make_unique<FindMyActivity>(renderer, mappedInput);
   else if (what == "booksites") next = std::make_unique<BookSitesActivity>(renderer, mappedInput);
   else if (what == "battery") next = std::make_unique<BatteryActivity>(renderer, mappedInput);
+  else if (what == "sleeppic") next = std::make_unique<SleepPicturesActivity>(renderer, mappedInput);
   if (next) return startActivityForResult(std::move(next), [this](const ActivityResult&) { requestUpdate(); });
   if (what == "wallpaper") {
     choosing = load("choose");

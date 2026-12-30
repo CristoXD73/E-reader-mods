@@ -4,7 +4,7 @@ This is the one place for the newest code. [How it works](DOCUMENTATION.md) expl
 
 | Folder | What it is | Version |
 |---|---|---|
-| [`reader-source/`](reader-source/) | The complete reader software | 2.1.0-ours6, build 1230.0217 |
+| [`reader-source/`](reader-source/) | The complete reader software | 2.1.0-ours6, build 1230.0335 |
 | [`iphone-app/`](iphone-app/) | Xteink Companion for iPhone | 0.1.0, build 9 |
 
 The older `firmware-changes.diff`, `freeink-sdk-changes.diff` and `link/` are kept for the simulator steps in the [README](README.md).

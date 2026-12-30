@@ -3,6 +3,7 @@
 #include "apps/AppsActivity.h"
 #include "findmy/FindMyActivity.h"
 #include "battery/BatteryActivity.h"
+#include "sleeppic/SleepPicturesActivity.h"
 
 #include <BlePageTurner.h>
 #include <BoardConfig.h>
@@ -357,6 +358,8 @@ void ActivityManager::goToApps() { replaceActivity(std::make_unique<AppsActivity
 void ActivityManager::goToFindMy() { replaceActivity(std::make_unique<FindMyActivity>(renderer, mappedInput)); }
 
 void ActivityManager::goToBattery() { replaceActivity(std::make_unique<BatteryActivity>(renderer, mappedInput)); }
+
+void ActivityManager::goToSleepPictures() { replaceActivity(std::make_unique<SleepPicturesActivity>(renderer, mappedInput)); }
 
 void ActivityManager::goToPlugins() {
   replaceActivity(std::make_unique<PluginCatalogActivity>(renderer, mappedInput, /*rootMode=*/true));

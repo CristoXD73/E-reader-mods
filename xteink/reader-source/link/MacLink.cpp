@@ -1,5 +1,6 @@
 #include "MacLink.h"
 
+#include <SeenGreys.h>
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <BatteryMonitor.h>
@@ -850,26 +851,59 @@ bool doSetSettings(JsonObjectConst values) {
 
 // --- Screen and touch ----------------------------------------------------------------------
 
-bool doScreen() {
+// greys: the caller can take two planes (low, then high bit) with the panel's real greys; without, one with dots.
+// seen: the mark of the picture it has already; the same one is not sent again.
+bool doScreen(const bool greys, const uint32_t seen) {
   const size_t size = display.getBufferSize();
-  auto* copy = static_cast<uint8_t*>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM));
+  auto* copy = static_cast<uint8_t*>(heap_caps_malloc(greys ? size * 2 : size, MALLOC_CAP_SPIRAM));
   if (!copy) return fail("not enough memory");
+  size_t planes = 1;
   {
     RenderLock lock;
-    memcpy(copy, display.getFrameBuffer(), size);
-    greycovers::intoCopy(display.getFrameBuffer(), copy);
-    // In dark mode the page is turned over on its way to the panel: send it the way it looks.
-    if (display.isInverted())
-      for (size_t i = 0; i < size; ++i) copy[i] = static_cast<uint8_t>(~copy[i]);
+    const uint8_t* frame = display.getFrameBuffer();
+    if (greys && seengreys::low()) {
+      planes = 2;
+      memcpy(copy, seengreys::low(), size);
+      memcpy(copy + size, seengreys::high(), size);
+    } else {
+      memcpy(copy, frame, size);
+      if (greys) {
+        memcpy(copy + size, frame, size);
+        if (greycovers::intoPlanes(frame, copy, copy + size)) planes = 2;
+      } else {
+        greycovers::intoCopy(frame, copy);
+      }
+      // In dark mode the page is turned over on its way to the panel: send it the way it looks.
+      if (display.isInverted())
+        for (size_t i = 0; i < size * planes; ++i) copy[i] = static_cast<uint8_t>(~copy[i]);
+    }
   }
   JsonDocument head;
   head["width"] = display.getDisplayWidth();
   head["height"] = display.getDisplayHeight();
   head["orientation"] = static_cast<int>(screen->getOrientation());
   head["screen"] = activityManager.currentScreenName();
+  bool same = false;
+  if (greys) {
+    uint32_t mark = 2166136261u + static_cast<uint32_t>(screen->getOrientation()) + planes * 16;
+    for (size_t i = 0; i + 4 <= size * planes; i += 4) {
+      uint32_t word;
+      memcpy(&word, copy + i, 4);
+      mark = (mark ^ word) * 16777619u;
+      mark ^= mark >> 15;
+    }
+    if (mark == 0) mark = 1;
+    same = mark == seen;
+    head["planes"] = planes;
+    head["mark"] = mark;
+    head["same"] = same;
+    uint8_t levels[4];
+    display.imageGrayLevels(levels);
+    for (const uint8_t level : levels) head["levels"].add(level);
+  }
   bool sent = reply(head);
-  for (size_t at = 0; sent && at < size; at += MAX_PAYLOAD) {
-    sent = sendFrame('D', copy + at, std::min(MAX_PAYLOAD, size - at));
+  for (size_t at = 0; !same && sent && at < size * planes; at += MAX_PAYLOAD) {
+    sent = sendFrame('D', copy + at, std::min(MAX_PAYLOAD, size * planes - at));
   }
   heap_caps_free(copy);
   return sent && ok();
@@ -942,6 +976,8 @@ bool doOpen(const std::string& what) {
     activityManager.goToFindMy();
   } else if (what == "battery") {
     activityManager.goToBattery();
+  } else if (what == "sleeppic") {
+    activityManager.goToSleepPictures();
   } else if (what == "files") {
     activityManager.goToFileBrowser();
   } else if (what == "settings") {
@@ -1087,7 +1123,7 @@ bool serve(const size_t len) {
   if (what == "set") return doSetSettings(request["values"].as<JsonObjectConst>());
 
   if (napping) return fail("asleep");  // the Mac then sends "wake" and tries again
-  if (what == "screen") return doScreen();
+  if (what == "screen") return doScreen(request["greys"] | false, request["seen"] | 0U);
   if (what == "tap") return doTouch(request, false);
   if (what == "swipe") return doTouch(request, true);
   if (what == "home") {

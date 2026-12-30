@@ -259,12 +259,24 @@ void draw(uint8_t* frame, const uint8_t look, const bool turned) {
   }
 }
 
+// Something else may be on the screen by now: then the greys are not black in the frame.
+static bool stillThere(const uint8_t* frame, const bool isDark) {
+  for (size_t at = 0; at < bytes * 4; ++at)
+    if (get(layer, at) && ((frame[at >> 3] >> (7 - (at & 7)) & 1) != 0) != isDark) return false;
+  return true;
+}
+
 void intoCopy(const uint8_t* frame, uint8_t* copy, const bool isDark) {
   if (!any() || !seenFilled) return;
-  // Something else may be on the screen by now: then the greys are not black in the frame.
-  for (size_t at = 0; at < bytes * 4; ++at)
-    if (get(layer, at) && ((frame[at >> 3] >> (7 - (at & 7)) & 1) != 0) != isDark) return;
+  if (!stillThere(frame, isDark)) return;
   draw(copy, 0b0100, isDark);
+}
+
+bool intoPlanes(const uint8_t* frame, uint8_t* low, uint8_t* high, const bool isDark) {
+  if (!any() || !seenFilled || !stillThere(frame, isDark)) return false;
+  draw(low, 0b1010, isDark);
+  draw(high, 0b1100, isDark);
+  return true;
 }
 
 void shown() {

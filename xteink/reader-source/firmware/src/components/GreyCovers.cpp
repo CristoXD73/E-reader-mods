@@ -163,4 +163,18 @@ void intoCopy(const uint8_t* frame, uint8_t* copy) {
   softink::intoCopy(frame, copy, dark);
 }
 
+bool intoPlanes(const uint8_t* frame, uint8_t* low, uint8_t* high) {
+  const bool dark = display.isInverted();
+  bool some = false;
+  for (const auto& spot : spots) {
+    int different = 0;
+    each(spot, [&](const int at, const int grey, int) { different += (frame[at >> 3] >> (7 - (at & 7)) & 1) != ((grey == 3) != dark); });
+    if (different != 0) continue;
+    draw(spot, low, LOW_BIT, dark);
+    draw(spot, high, HIGH_BIT, dark);
+    some = true;
+  }
+  return softink::intoPlanes(frame, low, high, dark) || some;
+}
+
 }  // namespace greycovers

@@ -23,6 +23,7 @@
 #include "FontCacheManager.h"
 #include "GlyphBitmap.h"
 #include "ScaledGlyph.h"
+#include "SeenGreys.h"
 
 #if CROSSPOINT_ACCELERATED_IMAGES
 #include "ImagePackedWriter.h"
@@ -2027,6 +2028,7 @@ void GfxRenderer::displayBuffer(HalDisplay::RefreshMode refreshMode) const {
   auto elapsed = millis() - start_ms;
   LOG_DBG("GFX", "Time = %lu ms from clearScreen to displayBuffer", elapsed);
   refreshMode = applyPromotedRefresh(refreshMode);
+  seengreys::gone();
   display.displayBuffer(refreshMode, fadingFix);
 }
 
@@ -2036,10 +2038,13 @@ void GfxRenderer::displayWindow(int x, int y, int width, int height) const {
     return;
   }
   const auto mem = screenRectToAlignedMemRect(orientation, x, y, width, height, panelWidth, panelHeight);
-  if (mem.valid) display.displayWindow(mem.x, mem.y, mem.w, mem.h, fadingFix);
+  if (!mem.valid) return;
+  seengreys::part(frameBuffer, display.isInverted(), mem.x, mem.y, mem.w, mem.h);
+  display.displayWindow(mem.x, mem.y, mem.w, mem.h, fadingFix);
 }
 
 void GfxRenderer::displayBufferAsync(HalDisplay::RefreshMode refreshMode) const {
+  seengreys::gone();
   refreshMode = applyPromotedRefresh(refreshMode);
   // The async path has no turn-off-screen hook, which the sunlight fading fix
   // relies on; keep those users on the blocking path.
@@ -2797,6 +2802,7 @@ size_t GfxRenderer::getBufferSize() const { return frameBufferSize; }
 
 void GfxRenderer::displayGrayscaleBase(HalDisplay::RefreshMode fallback) const {
   absoluteGrayPlanes = false;
+  seengreys::begin(false, panelWidthBytes, panelHeight);
   display.displayGrayscaleBase(applyPromotedRefresh(fallback), fadingFix);
 }
 
@@ -2806,6 +2812,7 @@ bool GfxRenderer::displayGrayscaleBase(HalDisplay::GrayscaleMode mode, HalDispla
     return false;
   promotedRefreshPending_ = false;
   absoluteGrayPlanes = mode != HalDisplay::GrayscaleMode::Overlay;
+  seengreys::begin(absoluteGrayPlanes, panelWidthBytes, panelHeight);
   return true;
 }
 
@@ -2822,9 +2829,15 @@ bool GfxRenderer::displayRetainedGrayscaleOverlay(int x, int y, int width, int h
 
 void GfxRenderer::preconditionGrayscale() const { display.preconditionGrayscale(); }
 
-void GfxRenderer::copyGrayscaleLsbBuffers() const { display.copyGrayscaleLsbBuffers(frameBuffer); }
+void GfxRenderer::copyGrayscaleLsbBuffers() const {
+  seengreys::plane(true, frameBuffer, 0, panelHeight, panelWidthBytes, panelHeight);
+  display.copyGrayscaleLsbBuffers(frameBuffer);
+}
 
-void GfxRenderer::copyGrayscaleMsbBuffers() const { display.copyGrayscaleMsbBuffers(frameBuffer); }
+void GfxRenderer::copyGrayscaleMsbBuffers() const {
+  seengreys::plane(false, frameBuffer, 0, panelHeight, panelWidthBytes, panelHeight);
+  display.copyGrayscaleMsbBuffers(frameBuffer);
+}
 
 void GfxRenderer::displayGrayBuffer() const {
   display.displayGrayBuffer(fadingFix);
@@ -2838,6 +2851,7 @@ void GfxRenderer::displayGrayBuffer(void (*idleWork)(void* ctx), void* ctx) cons
 
 void GfxRenderer::setRenderMode(RenderMode mode) {
   if (mode == BW && absoluteGrayPlanes) {
+    seengreys::gone();
     display.cleanupGrayscaleBuffers(nullptr);  // cancel an unfinished absolute pass
     absoluteGrayPlanes = false;
   }
@@ -2847,6 +2861,7 @@ void GfxRenderer::setRenderMode(RenderMode mode) {
 void GfxRenderer::writeGrayscalePlaneStrip(bool lsbPlane, const uint8_t* scratch, int yStart, int numRows) const {
   // Guard the uint16_t casts below: a negative would wrap to a huge length.
   assert(yStart >= 0 && numRows > 0 && yStart <= static_cast<int>(panelHeight) - numRows);
+  seengreys::plane(lsbPlane, scratch, yStart, numRows, panelWidthBytes, panelHeight);
   display.writeGrayscalePlaneStrip(lsbPlane, scratch, static_cast<uint16_t>(yStart), static_cast<uint16_t>(numRows));
 }
 
@@ -2920,6 +2935,7 @@ void GfxRenderer::restoreBwBuffer(const bool resyncPanelBaseline) {
   }
 
   if (resyncPanelBaseline) {
+    seengreys::done(frameBuffer, display.isInverted());
     display.cleanupGrayscaleBuffers(frameBuffer);
   }
 
@@ -2933,6 +2949,7 @@ void GfxRenderer::restoreBwBuffer(const bool resyncPanelBaseline) {
  */
 void GfxRenderer::cleanupGrayscaleWithFrameBuffer() const {
   if (frameBuffer) {
+    seengreys::done(frameBuffer, display.isInverted());
     display.cleanupGrayscaleBuffers(frameBuffer);
   }
 }

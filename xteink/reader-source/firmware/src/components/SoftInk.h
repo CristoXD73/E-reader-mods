@@ -40,6 +40,7 @@ void shadow(const GfxRenderer& renderer, int x, int y, int width, int height, in
 bool any();
 void draw(uint8_t* frame, uint8_t look, bool turned = false);
 void intoCopy(const uint8_t* frame, uint8_t* copy, bool dark);
+bool intoPlanes(const uint8_t* frame, uint8_t* low, uint8_t* high, bool dark);
 void shown();   // the greys of this page are on the panel now
 // A part of the page was refreshed in black and white, with every grey as black: gives what changed its grey, and leaves
 // the rest of the panel alone.

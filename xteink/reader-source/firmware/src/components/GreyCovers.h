@@ -34,5 +34,7 @@ void keep(const GfxRenderer& renderer);
 
 // For a picture of the screen: greys as dots instead of black.
 void intoCopy(const uint8_t* frame, uint8_t* copy);
+// The same with the real greys, for seengreys' two planes. Both start as a copy of the frame. False: there are none.
+bool intoPlanes(const uint8_t* frame, uint8_t* low, uint8_t* high);
 
 }  // namespace greycovers
