@@ -21,4 +21,8 @@ This needs four secrets, once (repo Settings, Secrets and variables, Actions). O
 | `ASC_ISSUER_ID` | Issuer ID, on the same page |
 | `ASC_PRIVATE_KEY` | The whole text of the `.p8` file |
 
-A key with the Admin role can make the signing certificate at Apple by itself.
+The key must have the Admin role: with App Manager the export stops at "Cloud signing permission error".
+
+## Apple builds it (Xcode Cloud)
+
+The Apple membership includes 25 hours a month. App Store Connect, Xcode Cloud, Xteink, Start Build, workflow Default, branch main. It archives the app and gives it to the internal testers. It starts by hand only, and it numbers the builds itself (from 20 on), so nothing has to be raised in project.yml. It uses the committed Xteink.xcodeproj: after adding or removing files, make it again with xcodegen on a Mac.

@@ -21,7 +21,7 @@ def ask(path):
 
 
 def newest(sha=None):
-    runs = ask("/actions/workflows/iphone-app.yml/runs?per_page=5" + (f"&head_sha={sha}" if sha else ""))["workflow_runs"]
+    runs = ask("/actions/workflows/iphone-app.yml/runs?per_page=5" + (f"&event=push&head_sha={sha}" if sha else ""))["workflow_runs"]
     return runs[0] if runs else None
 
 
