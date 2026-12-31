@@ -67,6 +67,10 @@ void logPrintf(const char* level, const char* origin, const char* format, ...);
 
 std::string getLastLogs();
 void clearLastLogs();
+// For the log on the card: how many lines are not there yet, and the oldest of them. `before` says that it is from before
+// this start, `missed` how many were overwritten before anybody took them.
+uint32_t unsavedLogs();
+bool nextUnsavedLog(char* line, size_t size, bool& before, uint32_t& missed);
 // Validates the RTC log state (magic word + logHead range). Returns true if
 // corruption was detected (magic mismatch or logHead out of range), meaning
 // logMessages is untrusted garbage. Callers should call clearLastLogs() when

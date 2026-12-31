@@ -78,11 +78,14 @@ void MangaSeriesActivity::loop() {
     answer.reset();
     requestUpdate();
   }
-  if (news != worker::news()) {
-    // A chapter may have arrived on the card.
-    news = worker::news();
-    if (!series.catalog.empty()) {
-      reload();
+  if (news != worker::news() && !series.catalog.empty() && !popup.isActive()) {
+    // A chapter that arrived on the card shows at once; how far the next one is, only now and then.
+    const int left = worker::leftOf(series);
+    if (left != leftBefore || millis() - drawnAt > 10000) {
+      news = worker::news();
+      if (left != leftBefore) reload();
+      leftBefore = left;
+      drawnAt = millis();
       requestUpdate();
     }
   }
@@ -131,7 +134,11 @@ void MangaSeriesActivity::fillRow(const int row, fui::ListItem& item) {
   } else if (row == 1) {
     label = "Options";
     subtitle = series.catalog.empty() ? "Reading direction, size, marks" : "Reading direction, size, downloads, library";
-    value = asking && !chapters.empty() ? "Looking for new chapters" : askFailed ? "No answer" : "";
+    const int left = series.catalog.empty() ? 0 : worker::leftOf(series);
+    value = asking && !chapters.empty() ? "Looking for new chapters"
+            : left > 0                  ? std::to_string(left) + " to download"
+            : askFailed                 ? "No answer"
+                                        : "";
   } else {
     const int at = chapterAt(row);
     if (at < 0 || at >= static_cast<int>(chapters.size())) return;
@@ -141,8 +148,17 @@ void MangaSeriesActivity::fillRow(const int row, fui::ListItem& item) {
     if (seen != progress.chapters.end())
       value = seen->second.read ? "Read" : std::to_string(seen->second.page + 1) + " / " + std::to_string(seen->second.pages);
     if (!series.catalog.empty()) {
-      const char* where = !c.path.empty() ? "On the card" : worker::queued(series, c) ? "Downloading" : "";
-      if (where[0]) value += (value.empty() ? "" : ", ") + std::string(where);
+      std::string where = "On the card";
+      if (c.path.empty()) {
+        const auto place = worker::placeOf(series, c);
+        using Is = worker::Place::Is;
+        where = place.is == Is::Waiting  ? "Waiting"
+                : place.is == Is::Failed ? "Tried again later"
+                : place.is == Is::None   ? ""
+                : place.pages == 0       ? "Downloading"
+                                         : "Downloading " + std::to_string(place.got) + " of " + std::to_string(place.pages);
+      }
+      if (!where.empty()) value += (value.empty() ? "" : ", ") + where;
     }
   }
   item.label = label.c_str();

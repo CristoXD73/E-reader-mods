@@ -60,6 +60,7 @@ bool wifiFirst();
 void personHere();
 
 // Gives up a file that is on its way. Call before the memory card stops or goes to somebody else.
+const char* build();  // the number of this program
 void letGoOfCard();
 
 // What is arriving, for the screen that shows it (activities/transfer).
@@ -77,6 +78,11 @@ void arrivalClosed();  // the screen is gone
 
 // The Mac asked the reader to go to sleep. Reading it clears it.
 bool sleepRequested();
+
+// An update that comes by the cable: "<bytes> <sha256>" starts it, cableStep() takes the next pieces every pass of the main
+// loop and is true as long as the cable carries the file and not commands.
+void cableUpdate(const char* what);
+bool cableStep();
 
 // Pair iPhone: while the pairing screen is open, an iPhone app can ask for the link key.
 // The key goes out only after Allow is pressed on the reader, locked to that one exchange.

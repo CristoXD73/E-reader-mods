@@ -60,6 +60,7 @@
 #include "fontIds.h"
 #include "util/BookPlaces.h"
 #include "util/BatteryLog.h"
+#include "util/CardLog.h"
 #include "util/ButtonDent.h"
 #include "maclink/MacLink.h"
 #include "activities/findmy/Beacon.h"
@@ -310,6 +311,9 @@ bool releaseCaches() {
 }
 
 bool deliver(const bleturner::Action action) {
+  if (action == bleturner::Action::None) return false;
+  if (!cardlog::clicker(action == bleturner::Action::NextPage ? "Next" : action == bleturner::Action::PrevPage ? "Previous" : "Another key"))
+    return false;
   switch (action) {
     case bleturner::Action::NextPage:
       return activityManager.remoteTurn(true, false);
@@ -605,6 +609,8 @@ void enterDeepSleep(bool fromTimeout = false) {
   maclink::letGoOfCard();
   readingdays::save();
   batterylog::save();
+  LOG_INF("SLP", "Going to sleep%s", fromTimeout ? ": nobody used it" : "");
+  cardlog::save();
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
@@ -725,6 +731,7 @@ void setup() {
   // enumeration proceed asynchronously so users do not pay this startup cost.
   delay(250);
 #endif
+  logSerial.setRxBufferSize(2048);  // an update by cable comes in blocks of 1024
   Serial.begin(115200);
 #if LOG_SERIAL_HAS_TX_TIMEOUT
   logSerial.setTxTimeoutMs(1);  // This is a load-bearing 1. Do not modify.
@@ -803,6 +810,7 @@ void setup() {
   maclink::setCardMissing(!cardReady);
   if (cardReady) findbeacon::loadKey();
   if (cardReady) batterylog::cardReady();
+  if (cardReady) cardlog::cardReady(maclink::isNapWake() ? nullptr : maclink::build());
   if (maclink::isNapWake()) {
     maclink::nap();  // back to sleep from there; the screen is not touched
     return;
@@ -836,6 +844,7 @@ void setup() {
   // Push the saved timezone's POSIX rule into the clock (migrating the legacy
   // UTC-offset setting on first boot after the update).
   timezones::applyToClock();
+  cardlog::zoneReady();
   bookplaces::apply();  // before the recent books, which go by it
   RECENT_BOOKS.loadFromFile();
   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
@@ -1123,7 +1132,7 @@ void loop() {
 
   // Handle incoming serial commands,
   // nb: we use logSerial from logging to avoid deprecation warnings
-  if (logSerial.available() > 0) {
+  if (!maclink::cableStep() && logSerial.available() > 0) {
     String line = logSerial.readStringUntil('\n');
     if (line.startsWith("CMD:")) {
       String cmd = line.substring(4);
@@ -1134,6 +1143,8 @@ void loop() {
         uint8_t* buf = display.getFrameBuffer();
         logSerial.write(buf, bufferSize);
         logSerial.printf("SCREENSHOT_END\n");
+      } else if (cmd.startsWith("UPDATE ")) {
+        maclink::cableUpdate(cmd.c_str() + 7);
 #ifdef CROSSPOINT_SERIAL_TEST_HOOKS
       } else if (cmd.startsWith("KEY ")) {
         // CMD:KEY CONFIRM|BACK|HOME|NEXT|PREV: one click, as from a page turner.
@@ -1147,6 +1158,7 @@ void loop() {
                                     : key == "PREV"  ? RemoteButton::Previous
                                                      : RemoteButton::None;
         const bool accepted = mappedInputManager.injectRemoteClick(button);
+        LOG_INF("TURN", "Key %s, by the cable", key.c_str());
         remoteActed |= accepted;
         logSerial.print(accepted ? "KEY_OK\n" : "KEY_ERR\n");
       } else if (cmd == "LIGHT" || cmd.startsWith("LIGHT ")) {
@@ -1283,6 +1295,23 @@ void loop() {
     now.panelBusy = digitalRead(BoardConfig::ACTIVE.display.busy) == LOW;  // this panel says "busy" with LOW
 #endif
     batterylog::tick(now);
+    cardlog::tick(now.screen);
+    // The clicker presses by itself: say so once the last page has been drawn, and draw the page again a little later.
+    static uint32_t saidAt = 0;
+    static bool say = false;
+    if (cardlog::takePaused()) say = true;
+    if (say && !RenderLock::peek()) {
+      RenderLock lock(RenderLock::Mode::Try);
+      if (lock.ownsLock()) {
+        GUI.drawPopup(renderer, "Clicker paused: it keeps pressing");
+        say = false;
+        saidAt = std::max<uint32_t>(1, millis());
+      }
+    }
+    if (saidAt && millis() - saidAt > 6000) {
+      saidAt = 0;
+      activityManager.requestUpdate();
+    }
     if (batterylog::levelDue()) {
       RenderLock lock(RenderLock::Mode::Try);  // the pages ask the gauge as well
       if (lock.ownsLock()) batterylog::readLevel(now.charging);

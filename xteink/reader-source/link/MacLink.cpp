@@ -1087,6 +1087,31 @@ bool doUpdate(const char* path) {
 #endif
 }
 
+// An update by cable.
+constexpr size_t CABLE_BLOCK = 1024;
+struct CableUpdate {
+  const DownloadsRest rest;
+  HalFile file;
+  mbedtls_sha256_context hash;
+  std::string sha;
+  size_t size = 0, done = 0, at = 0;  // at: bytes of this block
+  uint32_t heardAt = 0, toldAt = 0;
+  uint8_t block[CABLE_BLOCK];
+  CableUpdate() { mbedtls_sha256_init(&hash); }
+  ~CableUpdate() { mbedtls_sha256_free(&hash); }
+};
+std::unique_ptr<CableUpdate> cable;
+
+void dropCable(const char* why) {
+  if (!cable) return;
+  cable->file.close();
+  cable.reset();
+  Storage.remove(UPDATE_FILE);
+  arrivalNow(Stage::Failed, 0);
+  LOG_ERR("LINK", "Update by cable: %s", why);
+  logSerial.printf("UPDATE_ERR %s\n", why);
+}
+
 // One request. False closes the connection.
 bool serve(const size_t len) {
   JsonDocument request;
@@ -2155,8 +2180,95 @@ void tick(GfxRenderer& renderer, MappedInputManager& mapped) {
   if (clientFd < 0 && millis() - lastCallAt > (pairOpen ? 1000 : 10000)) callOut();
 }
 
+void cableUpdate(const char* what) {
+  char* rest = nullptr;
+  const size_t size = strtoul(what, &rest, 10);
+  std::string sha = rest && *rest == ' ' ? rest + 1 : "";
+  if (cable) dropCable("started again");
+  const char* no = size < 100000 || size > 0x7E0000 || sha.size() != 64 ? "not an update"
+                   : cardMissing                                       ? "no card"
+                   : job || clientFd >= 0                              ? "the Wi-Fi link is in use"
+                   : activityManager.requiresExclusiveStorageLoop()    ? "the card is in use"
+                                                                       : nullptr;
+  if (!no) {
+    cable = std::make_unique<CableUpdate>();
+    if (!Storage.openFileForWrite("LINK", UPDATE_FILE, cable->file)) {
+      cable.reset();
+      no = "the card cannot be written";
+    }
+  }
+  if (no) {
+    logSerial.printf("UPDATE_ERR %s\n", no);
+    return;
+  }
+  LOG_INF("LINK", "An update comes by the cable, %u KB", static_cast<unsigned>(size / 1024));
+  cable->size = size;
+  cable->sha = std::move(sha);
+  cable->heardAt = cable->toldAt = millis();
+  mbedtls_sha256_starts(&cable->hash, 0);
+  showArrival(UPDATE_FILE, size);
+  logSerial.print("UPDATE_AT 0\n");
+}
+
+bool cableStep() {
+  if (!cable) return false;
+  HalPowerManager::Lock fullSpeed;
+  CableUpdate& c = *cable;
+  // Not longer than this: the main loop also has to ask for the next picture.
+  for (const uint32_t from = millis(); c.done < c.size && millis() - from < 60;) {
+    const size_t want = std::min(CABLE_BLOCK, c.size - c.done);
+    const int here = logSerial.available();
+    if (here <= 0) {
+      if (millis() - c.heardAt > 10000) {
+        dropCable("nothing came any more");
+        return true;
+      }
+      if (millis() - c.heardAt > 400 && millis() - c.toldAt > 400) {
+        c.at = 0;
+        c.toldAt = millis();
+        logSerial.printf("UPDATE_AGAIN %u\n", static_cast<unsigned>(c.done));
+      }
+      delay(1);
+      continue;
+    }
+    for (int i = 0; i < here && c.at < want; ++i) c.block[c.at++] = static_cast<uint8_t>(logSerial.read());
+    c.heardAt = millis();
+    if (c.at < want) continue;
+    if (c.file.write(c.block, want) != want) {
+      dropCable("the card stopped writing");
+      return true;
+    }
+    mbedtls_sha256_update(&c.hash, c.block, want);
+    c.done += want;
+    c.at = 0;
+    c.toldAt = millis();
+    logSerial.printf("UPDATE_AT %u\n", static_cast<unsigned>(c.done));
+  }
+  resetTaskWatchdogIfSubscribed();
+  lastWorkAt = millis();
+  arrivalPercent = static_cast<int>(static_cast<uint64_t>(c.done) * 50 / c.size);
+  arrivalSince = millis();
+  if (c.done < c.size) return true;
+  uint8_t digest[32];
+  mbedtls_sha256_finish(&c.hash, digest);
+  if (hex(digest, sizeof(digest)) != c.sha) {
+    dropCable("it came over damaged");
+    return true;
+  }
+  if (!c.file.close()) {
+    dropCable("the card did not keep it");
+    return true;
+  }
+  cable.reset();
+  arrivalNow(Stage::Ready, 50);
+  logSerial.print("UPDATE_INSTALLING\n");
+  doUpdate(UPDATE_FILE);  // checks the program itself once more, from the card
+  logSerial.print(wantRestart ? "UPDATE_DONE\n" : "UPDATE_ERR it was not installed\n");
+  return true;
+}
+
 bool busy() {
-  if (job) lastWorkAt = millis();
+  if (job || cable) lastWorkAt = millis();
   return job || (lastWorkAt != 0 && millis() - lastWorkAt < LINGER_MS) ||
          (awakeUntil != 0 && !reached(awakeUntil));
 }
@@ -2184,9 +2296,12 @@ void hideArrival() { arrivalHidden = true; }
 
 void arrivalClosed() { arrivalUp = false; }
 
+const char* build() { return OUR_BUILD; }
+
 void letGoOfCard() {
   downloadsAtSleep = downloadsGoOn();
   if (job) closeClient();
+  dropCable("going to sleep");
 }
 
 bool sleepRequested() {

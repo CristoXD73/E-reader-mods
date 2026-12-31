@@ -151,7 +151,7 @@ void clearPanic() {
   for (size_t i = 0; i < MAX_PANIC_STACK_DEPTH; i++) {
     panicStack[i].sp = 0;
   }
-  clearLastLogs();
+  // The last lines of the log are kept for the card (CardLog.cpp).
 }
 
 static const char* resetReasonName(esp_reset_reason_t reason) {

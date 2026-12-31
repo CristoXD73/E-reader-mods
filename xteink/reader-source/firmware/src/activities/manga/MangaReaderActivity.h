@@ -87,7 +87,7 @@ class MangaReaderActivity final : public Activity {
   void openChoice(int row);
   void goToPage();
   void setView(const manga::View& own);
-  void turn(int by);
+  void turn(int by, const char* who = "touch");
   void toggleCloser(int x, int y);
   void jump(int chapter, int page);
 

@@ -514,6 +514,23 @@ bool queued(const Series& series, const Chapter& chapter) {
                      [&](const Download& d) { return idOf(d.series, d.chapter) == idOf(series, chapter); });
 }
 
+Place placeOf(const Series& series, const Chapter& chapter) {
+  loadQueue();
+  std::lock_guard<std::mutex> lock(guard);
+  const auto it = std::find_if(queue.begin(), queue.end(),
+                               [&](const Download& d) { return idOf(d.series, d.chapter) == idOf(series, chapter); });
+  if (it == queue.end()) return {};
+  if (it->state == Download::State::Failed) return {Place::Is::Failed};
+  if (it->state == Download::State::Running && fetching) return {Place::Is::Now, it->got, it->pages};
+  return {Place::Is::Waiting};
+}
+
+int leftOf(const Series& series) {
+  loadQueue();
+  std::lock_guard<std::mutex> lock(guard);
+  return static_cast<int>(std::count_if(queue.begin(), queue.end(), [&](const Download& d) { return d.series.key() == series.key(); }));
+}
+
 void cancel(const std::string& series, const std::string& chapter) {
   std::string folder;
   {

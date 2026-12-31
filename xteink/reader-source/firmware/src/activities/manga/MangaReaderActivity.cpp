@@ -1,5 +1,7 @@
 #include "MangaReaderActivity.h"
 
+#include "util/CardLog.h"
+
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -650,7 +652,8 @@ bool MangaReaderActivity::handleForcedRefresh() {
   return true;
 }
 
-void MangaReaderActivity::turn(const int by) {
+void MangaReaderActivity::turn(const int by, const char* who) {
+  cardlog::turned(who, by > 0);
   tappedAt = 0;
   if (!missed.exchange(false)) turns += by;  // otherwise the same page once more
   requestUpdate();
@@ -849,7 +852,7 @@ void MangaReaderActivity::loop() {
   if (mappedInput.wasMenuGesture() || mappedInput.wasReleased(MappedInputManager::Button::Confirm)) return openMenu();
 
   const auto buttons = ReaderUtils::detectPageTurn(mappedInput);
-  if (buttons.next || buttons.prev) return turn(buttons.prev ? -1 : 1);
+  if (buttons.next || buttons.prev) return turn(buttons.prev ? -1 : 1, "button");
 
   const Direction way = view.direction;
   if (mappedInput.hasTouch() && SETTINGS.touchReaderControls) {

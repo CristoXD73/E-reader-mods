@@ -1,5 +1,7 @@
 #include "EpubReaderActivity.h"
 
+#include "util/CardLog.h"
+
 #include <BlePageTurner.h>
 #include <Epub/Page.h>
 #include <Epub/blocks/TextBlock.h>
@@ -944,6 +946,7 @@ void EpubReaderActivity::loop() {
 
     if ((millis() - lastPageTurnTime) >= pageTurnDuration) {
       const bool succeeded = pageTurn(true);
+      cardlog::turned("automatic page turning", true);
       notePageTurn(true, succeeded);
       requestUpdate();
       return;
@@ -1160,6 +1163,7 @@ void EpubReaderActivity::loop() {
     return;
   }
 
+  cardlog::turned(touch.prev || touch.next ? "touch" : fromTilt ? "tilting" : "button", !prevTriggered);
   const unsigned long heldMs = (touch.prev || touch.next) ? touch.heldMs : mappedInput.getHeldTime();
   const bool longPress = !fromTilt && heldMs >= ReaderUtils::SKIP_HOLD_MS;
   if (longPress && SETTINGS.longPressButtonBehavior == SETTINGS.CHAPTER_SKIP) {
@@ -1584,6 +1588,7 @@ void EpubReaderActivity::toggleAutoPageTurn(const uint8_t selectedPageTurnOption
   lastPageTurnTime = millis();
   pageTurnDuration = (1UL * 60 * 1000) / PAGE_TURN_RATES[selectedPageTurnOption];
   automaticPageTurnActive = true;
+  LOG_INF("TURN", "Automatic page turning is on: every %lu s", static_cast<unsigned long>(pageTurnDuration / 1000));
 
   const uint8_t statusBarHeight = UITheme::getInstance().getStatusBarHeight();
   if (statusBarHeight == 0 || statusBarHeight == UITheme::getInstance().getProgressBarHeight()) {

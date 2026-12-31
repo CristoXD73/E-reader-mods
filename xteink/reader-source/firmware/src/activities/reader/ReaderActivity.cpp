@@ -1,5 +1,7 @@
 #include "ReaderActivity.h"
 
+#include "util/CardLog.h"
+
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
 #include <HalStorage.h>
@@ -278,6 +280,7 @@ void ReaderActivity::loop() {
   if (!prevTriggered && !nextTriggered) return;
   if (handleEndOfBookPageTurn(prevTriggered, nextTriggered)) return;
 
+  cardlog::turned(touch.prev || touch.next ? "touch" : fromTilt ? "tilting" : "button", !prevTriggered);
   const unsigned long heldMs = (touch.prev || touch.next) ? touch.heldMs : mappedInput.getHeldTime();
   const bool skip =
       !fromTilt && SETTINGS.longPressButtonBehavior == SETTINGS.CHAPTER_SKIP && heldMs >= ReaderUtils::SKIP_HOLD_MS;

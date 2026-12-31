@@ -57,6 +57,13 @@ struct Download {
 void download(const Series& series, const std::vector<Chapter>& chapters);
 std::vector<Download> downloads();
 bool queued(const Series& series, const Chapter& chapter);
+// Where a chapter stands: they come one by one, in the order they were asked for.
+struct Place {
+  enum class Is : uint8_t { None, Waiting, Now, Failed } is = Is::None;
+  int got = 0, pages = 0;
+};
+Place placeOf(const Series& series, const Chapter& chapter);
+int leftOf(const Series& series);
 void cancel(const std::string& series, const std::string& chapter);
 void cancelAll();
 void retry();     // the ones that failed, and goes on when there is a network again

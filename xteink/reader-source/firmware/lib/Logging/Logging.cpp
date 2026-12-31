@@ -19,7 +19,27 @@ RTC_NOINIT_ATTR size_t logHead = 0;
 RTC_NOINIT_ATTR uint32_t rtcLogMagic;
 static constexpr uint32_t LOG_RTC_MAGIC = 0xDEADBEEF;
 
+// Counts all lines, and those that are on the card.
+RTC_NOINIT_ATTR uint32_t logCount, logSaved, logCountMagic;
+static constexpr uint32_t LOG_COUNT_MAGIC = 0x4C4F4731;
+static portMUX_TYPE logGuard = portMUX_INITIALIZER_UNLOCKED;
+static uint32_t firstOfThisStart = 0;
+static bool startKnown = false;
+
+static void checkCounts() {
+  if (logCountMagic != LOG_COUNT_MAGIC || logCount - logSaved > 1000000) {
+    logCount = logSaved = 0;
+    logCountMagic = LOG_COUNT_MAGIC;
+  }
+  if (!startKnown) {
+    startKnown = true;
+    firstOfThisStart = logCount;
+  }
+}
+
 void addToLogRingBuffer(const char* message) {
+  portENTER_CRITICAL(&logGuard);
+  checkCounts();
   // Add the message to the ring buffer, overwriting old messages if necessary.
   // If the magic is wrong or logHead is out of range (RTC_NOINIT_ATTR garbage
   // on cold boot), clear the entire buffer so subsequent reads are safe.
@@ -31,6 +51,40 @@ void addToLogRingBuffer(const char* message) {
   strncpy(logMessages[logHead], message, MAX_ENTRY_LEN - 1);
   logMessages[logHead][MAX_ENTRY_LEN - 1] = '\0';
   logHead = (logHead + 1) % MAX_LOG_LINES;
+  ++logCount;
+  portEXIT_CRITICAL(&logGuard);
+}
+
+uint32_t unsavedLogs() {
+  portENTER_CRITICAL(&logGuard);
+  checkCounts();
+  const uint32_t left = logCount - logSaved;
+  portEXIT_CRITICAL(&logGuard);
+  return left;
+}
+
+bool nextUnsavedLog(char* line, const size_t size, bool& before, uint32_t& missed) {
+  missed = 0;
+  bool any = false;
+  portENTER_CRITICAL(&logGuard);
+  checkCounts();
+  uint32_t left = logCount - logSaved;
+  if (left && rtcLogMagic == LOG_RTC_MAGIC && logHead < MAX_LOG_LINES) {
+    if (left > MAX_LOG_LINES) {
+      missed = left - MAX_LOG_LINES;
+      logSaved += missed;
+      left = MAX_LOG_LINES;
+    }
+    strncpy(line, logMessages[(logHead + MAX_LOG_LINES - left) % MAX_LOG_LINES], size - 1);
+    line[size - 1] = '\0';
+    before = static_cast<int32_t>(logSaved - firstOfThisStart) < 0;
+    ++logSaved;
+    any = true;
+  } else {
+    logSaved = logCount;
+  }
+  portEXIT_CRITICAL(&logGuard);
+  return any;
 }
 
 // Since logging can take a large amount of flash, we want to make the format string as short as possible.
@@ -109,4 +163,6 @@ void clearLastLogs() {
   }
   logHead = 0;
   rtcLogMagic = LOG_RTC_MAGIC;
+  checkCounts();
+  logSaved = logCount;
 }

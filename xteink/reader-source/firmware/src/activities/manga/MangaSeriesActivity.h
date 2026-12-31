@@ -50,6 +50,8 @@ class MangaSeriesActivity final : public UiListActivity {
   std::shared_ptr<std::vector<manga::Chapter>> answer;
   bool askFailed = false;
   uint32_t news = 0;
+  int leftBefore = -1;     // chapters that were still to come
+  uint32_t drawnAt = 0;    // when the news of the downloads were drawn last
   OptionPopup popup;
   uint32_t behind = 0;  // the question the list was drawn behind
   std::string label, value, subtitle;  // of the row that is being drawn
