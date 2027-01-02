@@ -980,6 +980,8 @@ bool doOpen(const std::string& what) {
     activityManager.goToBattery();
   } else if (what == "sleeppic") {
     activityManager.goToSleepPictures();
+  } else if (what == "pins") {
+    activityManager.goToPins();
   } else if (what == "files") {
     activityManager.goToFileBrowser();
   } else if (what == "settings") {

@@ -99,6 +99,7 @@ class ActivityManager {
   void goToFindMy();
   void goToBattery();
   void goToSleepPictures();
+  void goToPins();
   // False for a screen that was opened directly, as after waking: nothing waits behind it.
   bool somethingBehind() const { return !stackActivities.empty(); }
   void goToPlugins();
